@@ -579,6 +579,22 @@ window.DR_I18N = (() => {
     hi: ['अनूदित न हुए {n} अनुच्छेदों का अनुवाद हो रहा है', 'छूटे हुए {n} अनुच्छेदों का अनुवाद करें', '{n} अनूदित नहीं', 'नया नोट', 'पूरे पाठ पर आपका अपना नोट, किसी अंश पर नहीं: यह शीर्षक के पास रहता है'],
   };
   for (const [code, [a, b, c, d, e]] of Object.entries(GAP)) Object.assign(S[code], { gaps_filling: a, gaps_fill: b, gaps_tag: c, n_card: d, n_card_tip: e });
+  // the same for the text's own levels: the parts a generation came back without (a limit reached, a timeout), made now
+  const GAP_OWN = {
+    en: ['Generating the {n} parts left out', 'Generate the {n} left out', '{n} not generated'],
+    zh: ['正在补上 {n} 处没生成好的地方', '补上这 {n} 处', '{n} 处没生成好'],
+    'zh-Hant': ['正在補上 {n} 處沒生成好的地方', '補上這 {n} 處', '{n} 處沒生成好'],
+    ja: ['生成できなかった {n} か所を生成しています', '未生成の {n} か所を生成', '{n} か所が未生成'],
+    ko: ['생성되지 않은 {n}곳을 생성하는 중', '미생성 {n}곳 생성', '{n}곳 미생성'],
+    es: ['Generando las {n} partes que faltan', 'Generar las {n} que faltan', '{n} sin generar'],
+    fr: ['Génération des {n} parties manquantes', 'Générer les {n} manquantes', '{n} non générées'],
+    de: ['Die {n} fehlenden Teile werden erzeugt', 'Die {n} fehlenden erzeugen', '{n} nicht erzeugt'],
+    pt: ['Gerando as {n} partes que faltam', 'Gerar as {n} que faltam', '{n} sem gerar'],
+    it: ['Generazione delle {n} parti mancanti', 'Genera le {n} mancanti', '{n} non generate'],
+    ru: ['Создаю {n} пропущенных частей', 'Создать {n} пропущенных', 'не создано: {n}'],
+    hi: ['छूटे हुए {n} हिस्से बनाए जा रहे हैं', 'छूटे हुए {n} बनाएँ', '{n} नहीं बने'],
+  };
+  for (const [code, [a, b, c]] of Object.entries(GAP_OWN)) Object.assign(S[code], { gaps_own_filling: a, gaps_own_fill: b, gaps_own_tag: c });
   // a question's field and its turns: send it, stop it while the model answers, take a turn out of the conversation
   const turn = (w) => ({ n_send: w[0], n_stop: w[1], n_turn_del: w[2], n_turn_del_q: w[3] });
   const Q = {

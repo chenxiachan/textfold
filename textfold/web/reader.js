@@ -42,9 +42,11 @@
   const AVAIL = (D.meta.langs && D.meta.langs.length) ? D.meta.langs : [BASE];
   const STALE = new Set(D.meta.stale || []);
   // the paragraphs a language's translation has none for (store.assemble: a call that failed), by language; the app
-  // asks for them as the language is opened, and its menu can ask again
+  // asks for them as the language is opened, and its menu can ask again. In the text's own language: what its levels
+  // came back without (#151), in words of their own
   const GAPS = D.meta.gaps || {};
-  const gapTag = (code, t) => (GAPS[code] && !STALE.has(code) ? `<em class="stale">${esc(t.gaps_tag.replace('{n}', GAPS[code]))}</em>` : '');
+  const gapWord = (code, t, k) => t[code === BASE ? `gaps_own_${k}` : `gaps_${k}`].replace('{n}', GAPS[code]);
+  const gapTag = (code, t) => (GAPS[code] && !STALE.has(code) ? `<em class="stale">${esc(gapWord(code, t, 'tag'))}</em>` : '');
   // a document in Chinese or Japanese (store.assemble): the CJK rules below are its only, an English paper reads as before
   const CJK_DOC = !!D.meta.cjk;
   const trOf = (x) => (x && x.tr && x.tr[lang]) || null;   // a unit's or chunk's translation, if any (none in BASE)
@@ -4418,7 +4420,7 @@ math { font-size: 1.05em; }
     }
     if (D.app && gapTag(lang, t)) {   // first: the paragraphs left untranslated, asked for again (the rest stays as it is)
       const f = h('button', 'lm-item lm-regen lm-fill'); f.type = 'button';
-      f.innerHTML = `<span>↻ ${esc(t.gaps_fill.replace('{n}', GAPS[lang]))}</span><em>${esc(nameOf(lang))}</em>`;
+      f.innerHTML = `<span>↻ ${esc(gapWord(lang, t, 'fill'))}</span><em>${esc(nameOf(lang))}</em>`;
       f.addEventListener('click', () => { closeLangMenu(); window.DRApp.fill(lang); });
       langMenu.append(f);
     }

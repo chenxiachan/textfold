@@ -1466,7 +1466,8 @@
     // A translation stored with paragraphs it has none for (PAPER.gaps: a call that failed, a paragraph the model left
     // out; or made before TextFold asked for them again): they are asked for as it is opened, with the model in use, the
     // rest kept. Once a visit for as many as there are, so one that will not translate is not asked for at every
-    // opening; the language menu asks again (asked).
+    // opening; the language menu asks again (asked). The text's own levels the same (store.assemble: what a generation
+    // came back without, a limit reached part-way through a book, #151), in words of their own.
     function fillGaps(lang, asked) {
       const n = (PAPER.gaps || {})[lang], key = `tf-gaps:${PAPER.id}:${lang}`;
       if (!n || jobFor(PAPER.id) || !modelName) return;
@@ -1474,7 +1475,7 @@
       try { tried = sessionStorage.getItem(key); } catch { /* private window */ }
       if (!asked && tried === String(n)) return;
       try { sessionStorage.setItem(key, String(n)); } catch { /* private window */ }
-      const update = toastFor(lang, t().gaps_filling.replace('{n}', n));
+      const update = toastFor(lang, t()[lang === PAPER.lang ? 'gaps_own_filling' : 'gaps_filling'].replace('{n}', n));
       submit(PAPER.id, lang, false, update).catch(update.fail);
     }
     window.DRApp = {

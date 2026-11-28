@@ -1,7 +1,8 @@
 """The argument links fail, the levels stay (#91: a long PDF's sections came back, its one call for the links over
 every takeaway was cut off, and the job failed with nothing stored). The links are an extra: the levels are stored
-without them, and a generation of the same text later reads those levels rather than asking again. A model that stands
-in for one, a data folder of its own; no network.
+without them, and a generation of the same text later reads those levels rather than asking again; the links alone
+are asked again, a gap (#151), and failed again they still fail nothing. A model that stands in for one, a data folder
+of its own; no network.
 
 Run from the repo root:
     python3 -m unittest discover tests
@@ -64,8 +65,11 @@ class LinksFail(unittest.TestCase):
             self.assertTrue(all(u["lad"].get("model") == "fake/model" for u in doc["units"].values()))
             self.assertFalse([e for e in doc["edges"] if e.get("tk") == "unit"])   # no argument links
             asked.clear()
-            pipeline.generate(pid, "en", SPEC)   # opened again: its levels, no call
-            self.assertEqual(asked, [])
+            version = store.read(pid, "en")["version"]
+            pipeline.generate(pid, "en", SPEC)   # generated again: its levels read, the links alone asked again
+            self.assertTrue(asked)   # (its links: once, and once more without the reasoning level, llm.call)
+            self.assertFalse([p for p in asked if "Its units in reading order" in p])   # (no section asked again)
+            self.assertEqual(store.read(pid, "en")["version"], version)   # (failed again: nothing written, nothing failed)
 
 
 if __name__ == "__main__":

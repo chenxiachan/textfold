@@ -110,6 +110,12 @@ def build(doc, cfg, cache_dir, log=print, force=False, jobs=4):
             got[i] = res
     if len(errors) == len(asks):   # nothing came back: a backend problem, not a paper's, and the caller keeps the levels
         raise errors[0]
+    # a part that failed is a gap (store.save_en), asked for again: the parts answered are read back from the cache
+    gaps = doc.setdefault("gaps", {})
+    if errors:
+        gaps["links"] = True
+    else:
+        gaps.pop("links", None)
     recs = [got[i] for i in range(len(asks)) if i in got]   # (in reading order, whatever came back first)
     have = {(e["f"], e["t"]) for e in doc["edges"]}
     per_from, added = {}, []

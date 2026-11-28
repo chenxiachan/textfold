@@ -5,8 +5,11 @@ translated: asked for, it is the ladder.
 Every step reports through `progress(stage, done, total)`; the server turns that into a progress bar. A set `stop`
 (a threading.Event) ends it with llm.Stopped: an agent's calls under way end at once (agents.run), an API's once they
 return. What the model answered before stays in the cache, so the same generation started again goes on from there. The argument links are an extra: when their call fails (one
-call over every takeaway, or the parts of a text too long for one), the levels are stored without them (and not asked
-for again unless the text is folded again).
+call over every takeaway, or the parts of a text too long for one), the levels are stored without them.
+
+What a generation came back without (a call that timed out, a limit reached, a reply that could not be read: a
+section's part, its own line, a part of the links) is stored as the layer's gaps (store.save_en), and the next time the
+text is generated in its own language those alone are asked for, the rest kept (#151), as a translation's gaps are.
 
 `force` asks the model again for every section (a new sample), with one exception: a document whose text was replaced
 in place (local.replace_text) has no layers until it is folded again, and those are made from the replies kept for it,
@@ -27,6 +30,19 @@ from .fetch import fetch
 def task(cfg, name):
     """The model spec a task runs with: its reasoning level from the settings (models.for_task)."""
     return models.for_task(llm.spec_of(cfg), name)
+
+
+def _links(doc, cfg, cache, log, force, jobs, progress):
+    """The argument links (links.build), an extra: failed (a long text's reply cut off, a timeout), the levels are kept
+    without them, as a failed section's are, and the links are a gap. The error, if every part of them failed."""
+    progress("links", 0, 1)
+    try:
+        links.build(doc, task(cfg, "links"), cache, log=log, force=force, jobs=jobs)
+    except Exception as e:
+        log(f"  ! links: {e}")
+        doc.setdefault("gaps", {})["links"] = True
+        return e
+    return None
 
 
 SHOW_EVERY = 1.5   # seconds: a translation shown as it is made is written at most this often (and its first section at once)
@@ -93,14 +109,28 @@ def generate(ref, lang, cfg, force=False, jobs=4, progress=lambda *a: None, log=
         again = force and not (replaced and en is None)
         ladder.build(doc, task(cfg, "ladder"), cache, jobs=jobs, log=log, progress=lambda a, b: progress("ladder", a, b), force=again, stop=stop)
         check()
-        progress("links", 0, 1)
-        try:
-            links.build(doc, task(cfg, "links"), cache, log=log, force=again, jobs=jobs)
-        except Exception as e:   # the links are one call over every takeaway, an extra: failed (a long text's reply cut
-            log(f"  ! links: {e}")   # off, a timeout), the levels are kept without them, as a failed section's are kept
+        _links(doc, cfg, cache, log, again, jobs, progress)
         check()   # (stopped meanwhile, its text converted again: what it made is of the old text, and is not written)
         store.save_en(doc, model)
         en = store.read(pid, "en")
+    elif cfg is not None and lang == base and store.gaps_of(en):
+        # its own levels stored with gaps: those alone asked for now, the rest kept
+        store.apply_en(doc, en)
+        gaps = en["gaps"]
+        log(f"  ~ asking again for what the levels were stored without: {store.gaps_of(en)}")
+        check()
+        if gaps.get("units") or gaps.get("chunks"):
+            ladder.build(doc, task(cfg, "ladder"), cache, jobs=jobs, log=log, progress=lambda a, b: progress("ladder", a, b), stop=stop, only=gaps)
+        else:
+            doc["gaps"] = {}
+        check()
+        failed = _links(doc, cfg, cache, log, False, jobs, progress) if gaps.get("links") else None
+        # (the links alone asked, and failed again: nothing to write. An extra, they never fail a generation: #91)
+        if failed is None or gaps.get("units") or gaps.get("chunks"):
+            check()
+            was = en.get("model") or model
+            store.save_en(doc, was if was == model else f"{was} + {model}")
+            en = store.read(pid, "en")
     else:
         store.apply_en(doc, en)
     if lang != base:

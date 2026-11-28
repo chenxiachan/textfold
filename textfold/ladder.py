@@ -768,10 +768,29 @@ def section_ladder(o, topic_budget=3, doc=None, chunk=None):
     return {"take": take, "topic": locate(clean(o.get("topic")), take) or head_words(take, tb)}
 
 
-def build(doc, cfg, cache_dir, jobs=4, log=print, progress=None, force=False, stop=None):
+def build(doc, cfg, cache_dir, jobs=4, log=print, progress=None, force=False, stop=None, only=None):
+    """Every section's levels, or (only) the gaps a generation left: doc["gaps"], what came back without them.
+
+    A unit whose part was not answered (a timeout, a limit reached, a reply TextFold could not read) or was left out of
+    its reply stands at its own first sentence (local), as does a unit the model wrote nothing for; but only the first
+    are gaps (#151: from the levels stored, the two could not be told apart, and nothing asked for them again). So is a
+    section's own line whose call failed. only: such gaps, as a generation stored them ({units, chunks}): the parts
+    they are in are asked again (anew: a reply that left a unit out is not read back), the lines too, and the rest
+    stays as it is."""
     chunks = [c for c in doc["chunks"] if c["units"]]
-    tasks = [(c, us) for c in chunks for us in parts(c)]   # (a section of PART_UNITS or fewer is one: its prompt as before)
-    cost, warnings, errors = 0.0, [], []
+    want = None if only is None else set(only.get("units") or ())
+    lines = set() if only is None else set(only.get("chunks") or ())
+    # (a section of PART_UNITS or fewer is one: its prompt as before)
+    tasks = [(c, us) for c in chunks for us in parts(c) if want is None or want.intersection(us)]
+    asked = {}   # a section: how many of its parts are asked (all, but where only the gaps are)
+    for c, _ in tasks:
+        asked[c["id"]] = asked.get(c["id"], 0) + 1
+    missed, unlined, remade = set(), set(), set()   # the gaps: units, sections' lines; the lines made
+    cost, warnings, errors, line_errors = 0.0, [], [], []
+
+    def lost(us):   # a part not answered: its units are gaps (where only the gaps are asked, those that were)
+        missed.update(u for u in us if want is None or u in want)
+
     model = llm.label(cfg)
     b = budgets_for(doc)
     cjk = b is CJK_BUDGET
@@ -783,7 +802,7 @@ def build(doc, cfg, cache_dir, jobs=4, log=print, progress=None, force=False, st
             return task, None, llm.Stopped()
         try:
             with llm.stoppable(stop):   # (stopped while it runs: the agent's call ends there)
-                return task, llm.call(prompt_for(doc, {**c, "units": us}), SCHEMA, cfg, cache_dir, force, system=system), None
+                return task, llm.call(prompt_for(doc, {**c, "units": us}), SCHEMA, cfg, cache_dir, force or want is not None, system=system), None
         except Exception as e:  # one failed chunk falls back to local ladders, the rest still build
             return task, None, e
 
@@ -798,6 +817,7 @@ def build(doc, cfg, cache_dir, jobs=4, log=print, progress=None, force=False, st
                 u = doc["units"][uid]
                 u["lad"] = assemble(u, o, doc["atoms"], model, cjk) if o else local(u, doc["atoms"], cjk)
                 if not o:
+                    missed.add(uid)
                     warnings.append(f"{uid}: missing from reply")
                 elif words(u["lad"]["brief"][:u["lad"]["tn"]]) > b["takeaway"] + (4 if not cjk else 15):
                     warnings.append(f"{uid}: long takeaway ({words(u['lad']['brief'][:u['lad']['tn']])} {'characters' if cjk else 'words'})")
@@ -807,7 +827,9 @@ def build(doc, cfg, cache_dir, jobs=4, log=print, progress=None, force=False, st
             log(f"  ! {c['id']}: {errors[-1]}")
             llm.forget(rec)
             for uid in us:
-                doc["units"][uid].pop("lad", None)
+                if want is None:   # (where only the gaps are asked, a unit keeps the levels it had: its own first sentence)
+                    doc["units"][uid].pop("lad", None)
+            lost(us)
             return False, None
 
     def section(c):
@@ -820,6 +842,8 @@ def build(doc, cfg, cache_dir, jobs=4, log=print, progress=None, force=False, st
             raise
         except Exception as e:
             warnings.append(f"{c['id']}: its own line: {e}")
+            unlined.add(c["id"])
+            line_errors.append(e)
             return None
         cost += 0 if cached else (rec.get("cost") or 0)
         return (rec["out"] if isinstance(rec["out"], dict) else {}).get("section")
@@ -836,6 +860,7 @@ def build(doc, cfg, cache_dir, jobs=4, log=print, progress=None, force=False, st
             k = len(parts(c))
             if err:
                 errors.append(err)
+                lost(us)
                 log(f"  ! {c['id']}{' part' if k > 1 else ''}: {err}")
                 got = (False, None, False)
             else:
@@ -843,17 +868,35 @@ def build(doc, cfg, cache_dir, jobs=4, log=print, progress=None, force=False, st
                 cost += 0 if cached else (rec.get("cost") or 0)
                 got = (*read(c, us, rec), cached)
             back.setdefault(c["id"], []).append(got)
-            if len(back[c["id"]]) < k or not any(ok for ok, _, _ in back[c["id"]]):
+            if len(back[c["id"]]) < asked[c["id"]] or not any(ok for ok, _, _ in back[c["id"]]):
                 continue
             c["lad"] = section_ladder(back[c["id"]][0][1] if k == 1 else section(c), 3, doc, c)
+            remade.add(c["id"])
             fold_background(c, doc)   # what the section shows at Takeaway, once its units are folded
             dress(c, doc)             # the sentence a page break cut in half; the background Brief leaves out
             cached = all(x for _, _, x in back[c["id"]])
             log(f"  {'·' if cached else '✓'} {c['id']:<14} {len(c['units']):>2} units{f' in {k} parts' if k > 1 else ''}")
-    if tasks and len(errors) == len(tasks):  # nothing came back: a backend problem, not a paper problem
+    alone = [c for c in chunks if c["id"] in lines and c["id"] not in asked]   # a line whose call failed, its units answered
+    for c in alone:
+        if stop is not None and stop.is_set():
+            raise llm.Stopped()
+        o = section(c)
+        if c["id"] in unlined:
+            continue
+        c["lad"] = section_ladder(o, 3, doc, c)
+        remade.add(c["id"])
+        fold_background(c, doc)
+        dress(c, doc)
+        log(f"  ✓ {c['id']:<14} its own line")
+    unlined |= lines - remade   # (a line asked again with its units' parts, which failed again: still a gap)
+    # nothing came back: a backend problem, not a paper problem
+    if tasks and len(errors) == len(tasks) and all(c["id"] in unlined for c in alone):
         raise RuntimeError(str(errors[0]))
+    if not tasks and alone and all(c["id"] in unlined for c in alone):
+        raise RuntimeError(str(line_errors[0]))
     for u in doc["units"].values():
         u.setdefault("lad", local(u, doc["atoms"], cjk))
     for w in warnings:
         log(f"  ~ {w}")
+    doc["gaps"] = {k: sorted(v) for k, v in (("units", missed), ("chunks", unlined)) if v}
     return cost

@@ -303,12 +303,23 @@ def _detect(html):
 
 
 def save_en(doc, model):
+    """The levels written; with the gaps the generation left, if any (#151: ladder.build, links.build): the units and
+    the sections' lines whose calls failed, the links of a part that failed. They are asked for the next time the text
+    is generated in its own language (pipeline.generate), the rest kept."""
+    gaps = {k: v for k, v in (doc.get("gaps") or {}).items() if v}
     write(doc["meta"]["id"], "en", {
         "version": stamp(), "model": model, "lang": doc["meta"].get("lang") or "en",
         "units": {uid: u["lad"] for uid, u in doc["units"].items() if "lad" in u},
         "chunks": {c["id"]: c.get("lad") for c in doc["chunks"]},
         "edges": [e for e in doc["edges"] if e["rel"] != "ref"],
+        **({"gaps": gaps} if gaps else {}),
     })
+
+
+def gaps_of(en):
+    """How many gaps a text's own levels were stored with (save_en): its units, its sections' lines, its links as one."""
+    g = (en or {}).get("gaps") or {}
+    return len(g.get("units") or ()) + len(g.get("chunks") or ()) + (1 if g.get("links") else 0)
 
 
 def save_tr(doc, lang, base, model, partial=False, relevel=()):
@@ -377,6 +388,8 @@ def assemble(pid, only=None):
         apply_en(doc, en)
         meta["langs"].append(base)
         meta["versions"][base] = en["version"]
+        if gaps_of(en):   # what its own levels came back without, asked for as a translation's gaps are (#151)
+            meta.setdefault("gaps", {})[base] = gaps_of(en)
     else:
         for u in doc["units"].values():
             u["lad"] = ladder.local(u, doc["atoms"], cjk)
