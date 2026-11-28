@@ -203,6 +203,8 @@ Click **Zotero library**, under the drop zone, and your library is there as Zote
 
 To turn it on, in Zotero 7: **Settings › Advanced › Allow other applications on this computer to communicate with Zotero**.
 
+**Your highlights back in Zotero.** [TextFold to Zotero](https://github.com/Jakende/textfold-zotero-sync), a Zotero add-on by [@Jakende](https://github.com/Jakende), brings your highlights, comments and questions back to the item in Zotero, for a text opened from your Zotero library: a native highlight in its PDF where the passage is found, a child note where it is not. Hashtags in a comment, such as `#method`, become Zotero tags and can set the highlight's colour.
+
 ### Works with your Obsidian
 
 [TextFold Bridge](https://github.com/adalach/obsidian-textfold-bridge), an Obsidian plugin by [@adalach](https://github.com/adalach), links your notes to what you read in TextFold, the way Zotero and its citation plugins work together: TextFold keeps the documents and what you wrote on them, and your notes keep links into them.

@@ -203,6 +203,8 @@ TextFold 用你已有的模型，不需要注册账号。启动时它会自己�
 
 打开方法：在 Zotero 7 里勾选 **设置 › 高级 › 允许此计算机上的其他应用程序与 Zotero 通信**。
 
+**标注回到 Zotero。** [TextFold to Zotero](https://github.com/Jakende/textfold-zotero-sync) 是 [@Jakende](https://github.com/Jakende) 写的 Zotero 插件，把你在 TextFold 里的高亮、评论和提问送回 Zotero 里的条目（限从 Zotero 文献库打开的文献）：PDF 里找得到原文的，成为 PDF 上的高亮；找不到的，成为条目下的子笔记。评论里的 `#method` 这类标签会成为 Zotero 标签，也可以决定高亮的颜色。
+
 ### 接上你的 Obsidian
 
 [TextFold Bridge](https://github.com/adalach/obsidian-textfold-bridge) 是 [@adalach](https://github.com/adalach) 写的 Obsidian 插件，把你的笔记和你在 TextFold 里读的东西连起来，就像 Zotero 和它的引用插件那样：文档和你在上面写的东西留在 TextFold，笔记里留着指回去的链接。
