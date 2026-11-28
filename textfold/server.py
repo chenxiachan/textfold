@@ -4,7 +4,9 @@
   GET  /p/<id>?lang=xx        a paper in the reader
   GET  /api/papers            the papers on disk, each with when it came in and was last opened (library.py), and its
                               citekey when it was read from a Zotero item that has one (zotero.citekeys)
-  GET  /api/jobs              generation jobs (queued, running, recently finished)
+  GET  /api/jobs              generation jobs (queued, running, recently finished); a conversion or the engine's install
+                              running: ran, the seconds since it began, and a conversion quiet, since its engine last
+                              wrote a line (#113)
   POST /api/jobs/stop         {id}: stop a job: a queued one is dropped; a running one ends: an agent's calls under way
                               at once (agents.run), an API's once they return. What was answered before is kept in the
                               cache, so starting it again goes on from there
@@ -331,7 +333,7 @@ class Jobs:
         def progress(stage, done, total):
             if stop.is_set() and stage != "done":   # a fetch that reports (bioRxiv's paced figures) ends here too
                 raise llm.Stopped()
-            job.update(stage=stage, done=done, total=total)
+            job.update(stage=stage, done=done, total=total, said=time.time())
             if stage in ("ladder", "links", "translate", "done"):   # parsed: the reader can open it (in its own words)
                 job["readable"] = True
             if job["kind"] == "generate" and stage not in ("queued", "fetch") and (store.pdir(job["pid"]) / "meta.json").exists():
@@ -351,8 +353,18 @@ class Jobs:
         return progress
 
     def _log(self, job):
+        """The job's last 40 lines. A line the same as the one before it but for its numbers (an address, a count) is
+        that line again, counted: forty copies of one warning no longer push out what came before them (#113)."""
         def log(line):
-            job["log"] = (job["log"] + [line])[-40:]
+            job["said"] = time.time()
+            kept = job["log"]
+            if kept and isinstance(line, str):
+                m = AGAIN.search(kept[-1])
+                was = kept[-1][:m.start()] if m else kept[-1]
+                if NUMBERS.sub("#", was) == NUMBERS.sub("#", line):
+                    job["log"] = kept[:-1] + [f"{line} (\u00d7{int(m.group(1)) + 1 if m else 2})"]
+                    return
+            job["log"] = (kept + [line])[-40:]
         return log
 
     def _end(self, job, e, stop):
@@ -373,7 +385,7 @@ class Jobs:
             job = self.items[self.q.get()]
             if job["status"] == "stopped":
                 continue
-            job["status"] = "running"
+            job.update(status="running", started=time.time())
             stop = self.stops[job["id"]]
             try:
                 try:
@@ -446,7 +458,7 @@ class Jobs:
             job = self.items[self.eq.get()]
             if job["status"] == "stopped":
                 continue
-            job["status"] = "running"
+            job.update(status="running", started=time.time(), said=time.time())
             stop = self.stops[job["id"]]
             progress, log = self._progress(job, stop), self._log(job)
             try:
@@ -488,7 +500,17 @@ class Jobs:
 
     def list(self):
         now = time.time()
-        return [j for j in self.items.values() if j["status"] in ("queued", "running") or now - (j["finished"] or now) < 600]
+
+        def shown(j):   # how long the engine has been at it, and since it last wrote a line (#113: 0/0 for 14 minutes)
+            if j["status"] != "running" or j["kind"] not in ("convert", "install") or not j.get("started"):
+                return j
+            ran = {"ran": int(now - j["started"])}
+            return {**j, **ran, **({"quiet": int(now - j.get("said", j["started"]))} if j["kind"] == "convert" else {})}
+        return [shown(j) for j in list(self.items.values()) if j["status"] in ("queued", "running") or now - (j["finished"] or now) < 600]
+
+
+NUMBERS = re.compile(r"0x[0-9a-fA-F]+|\d+")   # (what differs between two copies of one warning: an object's address)
+AGAIN = re.compile(r" \(\u00d7(\d+)\)$")   # a line counted: "... (×41)"
 
 
 def _named(headers):

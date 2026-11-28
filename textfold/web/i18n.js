@@ -595,6 +595,13 @@ window.DR_I18N = (() => {
     hi: ['छूटे हुए {n} हिस्से बनाए जा रहे हैं', 'छूटे हुए {n} बनाएँ', '{n} नहीं बने'],
   };
   for (const [code, [a, b, c]] of Object.entries(GAP_OWN)) Object.assign(S[code], { gaps_own_filling: a, gaps_own_fill: b, gaps_own_tag: c });
+  // a conversion its engine has written nothing for a while ({t}: minutes, as Intl writes them), told from one at work (#113)
+  const QUIET = {
+    en: 'no output for {t}', zh: '{t}无输出', 'zh-Hant': '{t}無輸出', ja: '{t}間出力なし', ko: '{t}째 출력 없음',
+    es: 'sin salida desde hace {t}', fr: 'aucune sortie depuis {t}', de: 'seit {t} keine Ausgabe', pt: 'sem saída há {t}',
+    it: 'nessun output da {t}', ru: 'нет вывода {t}', hi: '{t} से कोई आउटपुट नहीं',
+  };
+  for (const [code, q] of Object.entries(QUIET)) S[code].job_quiet = q;
   // a question's field and its turns: send it, stop it while the model answers, take a turn out of the conversation
   const turn = (w) => ({ n_send: w[0], n_stop: w[1], n_turn_del: w[2], n_turn_del_q: w[3] });
   const Q = {

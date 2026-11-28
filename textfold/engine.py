@@ -277,7 +277,8 @@ def _whole(z):
 def convert(pdf, out, tier="fast", progress=lambda *a: None, log=lambda *a: None, stop=None):
     """A PDF (or another file the engine reads: FILES) converted into out/ (MinerU's zip, unpacked:
     structured_content.json, images/; and a PDF itself, as input.pdf). Progress by page, from
-    the model's own bars (the accurate tier's last pass, "Two Step Extraction", is the long one)."""
+    the model's own bars (the accurate tier's last pass, "Two Step Extraction", is the long one), reported again with
+    each line the engine writes."""
     e = where()
     if e is None:
         raise RuntimeError("needs-engine")
@@ -286,11 +287,14 @@ def convert(pdf, out, tier="fast", progress=lambda *a: None, log=lambda *a: None
     out.mkdir(parents=True)
     z = out / "result.zip"
     progress("convert", 0, 0)
+    pages = {"done": 0, "total": 0}
 
-    def on_line(line):
+    def on_line(line):   # every line it writes, a bar of another pass too: the reader is shown when it last said
+        # something, so a conversion slow at work is told from one that has stopped (#113)
         m = BAR.match(line)
         if m and int(m.group("total")):
-            progress("convert", int(m.group("done")), int(m.group("total")))
+            pages.update(done=int(m.group("done")), total=int(m.group("total")))
+        progress("convert", pages["done"], pages["total"])
 
     _repin(e, log, stop)
     tier = tier_for(pdf, tier)
