@@ -671,6 +671,9 @@ def make_handler(jobs):
                     return self.send(200, notes_page(jobs), "text/html; charset=utf-8")
                 if u.path == "/api/notes":
                     return self.json(record.everything(listed()))
+                if u.path == "/api/ask/skills":
+                    from . import codex_skills
+                    return self.json({"skills": codex_skills.list_enabled(models.ask_spec())})
                 if u.path == "/api/bridge":
                     return self.json(bridges.bridge_status(fresh=True))
                 if u.path == "/api/openrouter/minted":   # the app, waiting while the system browser authorises
@@ -1093,8 +1096,15 @@ def make_handler(jobs):
                     if not store.valid_id(pid) or not (store.pdir(pid) / "meta.json").exists():
                         return self.json({"error": "no such paper"}, 404)
                     try:
+                        spec = models.ask_spec(tools=bool(body.get("tools")))
+                        if "skill" in body:
+                            skill = body["skill"]
+                            if (not isinstance(skill, dict) or not isinstance(skill.get("name"), str)
+                                    or not skill["name"] or not isinstance(skill.get("path", ""), str)):
+                                raise ValueError("Invalid skill selection")
+                            spec = {**spec, "skill": skill}
                         return self.json(notes.ask(pid, str(body.get("id", "")), str(body.get("question", "")).strip()[:2000],
-                                                   models.ask_spec(tools=bool(body.get("tools"))), ui=str(body.get("ui") or ""),
+                                                   spec, ui=str(body.get("ui") or ""),
                                                    req=str(body.get("req") or "")[:40] or None))
                     except notes.Stopped:
                         return self.json({"error": "stopped"}, 409)

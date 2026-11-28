@@ -118,6 +118,13 @@ def kept(f):
 def call(prompt, schema, model, cache_dir: Path, force=False, timeout=900, system=SYSTEM):
     """(system: the generation's role unless a caller has another, as the questions about a paper do)"""
     spec = spec_of(model)
+    if spec.get("skill"):
+        from . import codex_skills
+        if os.environ.get("TEXTFOLD_NO_MODELS"):
+            raise RuntimeError("No model is available: TEXTFOLD_NO_MODELS is set")
+        # A skill and its supporting files can change between two otherwise identical questions.
+        out = codex_skills.answer(spec, prompt, schema, system, timeout)
+        return {"out": out, "cost": None, "models": [spec["id"]]}, False
     effort = spec.get("effort")
     if spec.get("runtime") == "claude-code" and not effort:
         parts = [system, prompt, schema, spec["model"]]  # the key the cache was first written with stays valid

@@ -1493,6 +1493,11 @@
       editText,
       editTranslation,
       // questions go to an agent on this computer, which can look them up on the web (reader.js: the switch by a question)
+      askCodex() {
+        const d = modelData, id = d && (d.askModel || d.selected);
+        return !!id && (id.startsWith('codex/') || (d.customAgents || []).some(
+          (a) => a.protocol === 'codex' && id.startsWith('custom/' + a.key + '/')));
+      },
       askAgent() {
         const d = modelData, m = d && (d.models || []).find((x) => x.id === (d.askModel || d.selected));
         return !!m && m.kind === 'agent';

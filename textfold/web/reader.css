@@ -1225,3 +1225,8 @@ html.focus footer.zoom, html.focus .chatbtn { transform: translateY(28px); opaci
 html.focus:not(.show-bottom) footer.zoom *, html.focus:not(.show-bottom) .chatbtn { pointer-events: none !important; }
 html.focus.show-bottom footer.zoom, html.focus.show-bottom .chatbtn { transform: none; opacity: 1; }
 @media print { .rpill { display: none !important; } }
+
+.np-skills { max-height: min(26vh, 13rem); overflow-y: auto; border: 1px solid #aaa8; border-radius: .5rem; padding: .25rem; }
+.np-skills button { display: block; width: 100%; text-align: start; padding: .35rem .5rem; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.np-skills button.active, .np-skills button:hover { background: #8882; }
+.np-skills small { display: block; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -2574,6 +2574,7 @@
     npop.scrollTop = npop.scrollHeight;   // the latest turn, and the field to go on
     const field = npop.querySelector('.np-input, .np-text');
     if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); }
+    if (was && field) restoreSkillMenu(was, field);
   }
   function placePop() {
     if (!popNote) return;
@@ -2679,7 +2680,7 @@
   // a question goes to the model with the turns before it; the note keeps the question at once, the answer fills it in.
   // Stopped (its words wrong, say), the turns before it are as they were and the question is in the field again.
   const asking = new Map();   // a note's id -> the question under way: {req, ctl, q, before}
-  async function askNote(n, q) {
+  async function askNote(n, q, skill) {
     if (!D.app) {   // a page made to share has no model behind it: the question stays on screen, with how to ask for real
       const shown = { ...n, kind: 'ask', thread: [...turnsOf(n).filter((x) => x.a || x.demo), { q, demo: true }] };
       if (whole(n.anchor)) { chatNote = shown; openChat(shown); } else openNote(shown, true);
@@ -2695,7 +2696,7 @@
     if (popNote && popNote.id === n.id) openNote(note);
     if (chatNote && chatNote.id === n.id) openChat(note);
     let answered;
-    try { answered = await post('/api/ask', { paper: D.meta.id, id: note.id, question: q, ui: readerLang, req: mine.req, tools: askTools && toolsHere() }, mine.ctl.signal); }
+    try { answered = await post('/api/ask', { paper: D.meta.id, id: note.id, question: q, ui: readerLang, req: mine.req, ...(skill ? { skill } : {}), tools: askTools && toolsHere() }, mine.ctl.signal); }
     catch (err) {
       if (mine.ctl.signal.aborted || err.message === 'stopped') return;   // (stopAsk put it all back)
       answered = { ...note, thread: [...done, { q, a: '', lang: qlang, error: String(err.message || err).slice(0, 200) }] };
@@ -2760,6 +2761,7 @@
     chatBtn.classList.add('on');
     const body = chat.querySelector('.ch-body'), field = chat.querySelector('.ch-input');
     body.scrollTop = body.scrollHeight;
+    if (keep) restoreSkillMenu(keep, field);
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
   }
@@ -2777,6 +2779,108 @@
     else if (b.classList.contains('np-stop') && chatNote) stopAsk(chatNote);
     else if (b.classList.contains('np-tdel') && chatNote) deleteTurn(chatNote, +b.dataset.turn);
   });
+  // Start a fresh catalog lookup each time the reader opens the slash menu.
+  const skillPickers = new WeakMap();
+  const codexHere = () => D.app && window.DRApp?.askCodex?.();
+  function selectedSkill(field, question) {
+    if (!codexHere()) return null;
+    const { skillName: name, skillPath: path } = field.dataset;
+    if (name && (question === '/' + name || question.startsWith('/' + name + ' '))) return { name, path };
+    const match = /^\/([^\s/]+)(?:\s|$)/u.exec(question);
+    return match ? { name: match[1] } : null;
+  }
+  function closeSkillMenu(field) {
+    const state = skillPickers.get(field);
+    if (state) {
+      state.controller.abort();
+      state.menu.remove();
+      skillPickers.delete(field);
+    }
+  }
+  function restoreSkillMenu(previous, field) {
+    if (previous.dataset.skillName) {
+      field.dataset.skillName = previous.dataset.skillName;
+      field.dataset.skillPath = previous.dataset.skillPath;
+    }
+    if (skillPickers.has(previous)) {
+      closeSkillMenu(previous);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+  function chooseSkill(field, skill) {
+    field.dataset.skillName = skill.name;
+    field.dataset.skillPath = skill.path;
+    fillAsk(field, '/' + skill.name + ' ');
+    closeSkillMenu(field);
+  }
+  function renderSkills(field, state) {
+    const term = field.value.trimStart().slice(1).toLowerCase();
+    const rows = state.rows.filter((s) => (s.name + ' ' + s.description).toLowerCase().includes(term))
+      .sort((a, b) => Number(b.name.toLowerCase().startsWith(term)) - Number(a.name.toLowerCase().startsWith(term)) || a.name.localeCompare(b.name));
+    state.matches = rows;
+    state.index = 0;
+    state.menu.replaceChildren();
+    if (!rows.length) state.menu.textContent = ui.startsWith('zh') ? '没有匹配的技能' : 'No matching skills';
+    for (const skill of rows) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = '/' + skill.name;
+      const detail = document.createElement('small');
+      detail.textContent = skill.description;
+      button.append(detail);
+      button.title = skill.path;
+      button.onclick = () => chooseSkill(field, skill);
+      state.menu.append(button);
+    }
+    state.menu.firstElementChild?.classList.add('active');
+  }
+  for (const box of [npop, chat]) {
+    box.addEventListener('input', async (event) => {
+      const field = event.target;
+      if (!field.matches('.np-input, .ch-input')) return;
+      const query = field.value.trimStart();
+      if (!codexHere() || !/^\/[^\s/]*$/u.test(query)) { closeSkillMenu(field); return; }
+      let state = skillPickers.get(field);
+      if (state && !state.error) {
+        if (state.rows) renderSkills(field, state);
+        return;
+      }
+      closeSkillMenu(field);
+      const menu = document.createElement('div');
+      menu.className = 'np-skills';
+      menu.textContent = ui.startsWith('zh') ? '读取技能…' : 'Loading skills…';
+      field.closest('.np-compose').after(menu);
+      state = { menu, controller: new AbortController() };
+      skillPickers.set(field, state);
+      try {
+        const response = await fetch('/api/ask/skills', { cache: 'no-store', signal: state.controller.signal });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || response.statusText);
+        if (skillPickers.get(field) !== state || !field.isConnected) return;
+        state.rows = data.skills;
+        renderSkills(field, state);
+      } catch (err) {
+        if (err.name !== 'AbortError') { state.error = true; menu.textContent = err.message; }
+      }
+      if (box === npop && field.isConnected) { placePop(); menu.scrollIntoView({ block: 'nearest' }); }
+    });
+    box.addEventListener('keydown', (event) => {
+      const field = event.target, state = skillPickers.get(field);
+      if (!state || event.isComposing || event.shiftKey) return;
+      const key = event.key;
+      if (!['ArrowDown', 'ArrowUp', 'Escape', 'Enter'].includes(key)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (key === 'Escape') { closeSkillMenu(field); return; }
+      if (!state.matches?.length) return;
+      if (key === 'Enter') { chooseSkill(field, state.matches[state.index]); return; }
+      const buttons = state.menu.children;
+      buttons[state.index].classList.remove('active');
+      state.index = (state.index + (key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[state.index].classList.add('active');
+      buttons[state.index].scrollIntoView({ block: 'nearest' });
+    }, true);
+  }
   function chatSend(field) {
     const q = field.value.trim();
     if (!q || (chatNote && asking.has(chatNote.id))) return;
@@ -2784,7 +2888,7 @@
     const n = chatNote || { id: noteId(), kind: 'ask', text: '', thread: [],
       anchor: { unit: null, section: null, on: 'paper', lang, level, tokens: null, sents: null, quote: { exact: '' } } };
     chatNote = n;
-    askNote(n, q);
+    askNote(n, q, selectedSkill(field, q));
   }
   chat.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeChat(); return; }
@@ -2797,7 +2901,7 @@
     const f = npop.querySelector('.np-input'), q = f && f.value.trim();
     if (!q || !popNote || asking.has(popNote.id)) return;
     f.value = '';
-    askNote(popNote, q);
+    askNote(popNote, q, selectedSkill(f, q));
   }
   // the send button, while there are words to send
   for (const box of [npop, chat]) box.addEventListener('input', (e) => {
