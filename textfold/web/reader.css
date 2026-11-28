@@ -878,11 +878,13 @@ html.morphing .chatbtn { pointer-events: none; }
 .sv-acts .sv-go:disabled { opacity: .5; cursor: default; }
 .sv-busy { display: flex; align-items: center; gap: 10px; min-height: 34px; font: 500 13.5px var(--sans); color: var(--muted); }
 .sv-busy svg { width: 24px; height: 24px; flex: none; }
-.sv-busy rect { transform-box: fill-box; transform-origin: left center; animation: sv-fold 1.5s var(--ease) infinite; }
+.sv-busy rect { animation: sv-fold 1.5s var(--ease) infinite; }
 .sv-busy .b1 { fill: var(--accent); }
 .sv-busy .b2 { fill: var(--accent); fill-opacity: .4; animation-delay: .18s; }
 .sv-busy .b3 { fill: var(--warm); animation-delay: .36s; }
-@keyframes sv-fold { 0%, 100% { transform: scaleX(1); } 45% { transform: scaleX(.28); } }
+/* a line folds by its length alone, its ends round (a clip from its right, not a scale, which flattened them: #150),
+   to a dot at the shortest */
+@keyframes sv-fold { 0%, 100% { clip-path: inset(0 0 0 0 round 1.2px); } 45% { clip-path: inset(0 min(72%, calc(100% - 2.4px)) 0 0 round 1.2px); } }
 @media (prefers-reduced-motion: reduce) { .sv-busy rect { animation: none; } }
 @media (max-width: 520px) { .sv-row { grid-template-columns: 1fr; gap: 6px; } .sv-fmts { grid-template-columns: 1fr 1fr; } }
 /* a page saved or published ends with the mark, which leads to where TextFold is */
