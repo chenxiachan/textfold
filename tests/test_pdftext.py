@@ -188,6 +188,17 @@ def with_a_figure():
     return page_of(words, boxes=[(72, 480, 320, 170)])
 
 
+def with_two_panels():
+    """A page: two panels stacked, each with its subfigure label above it, one caption under both. The labels are set
+    a little larger than the prose (10.17pt over 9pt), as a journal sets them, so they must not read as headings."""
+    words = [(72, 720 - 11 * n, 9, PROSE) for n in range(3)]
+    words += [(72, 665, 10.17, "(A)"), (72, 545, 10.17, "(B)")]
+    words += [(90, 640, 8, "Accuracy"), (240, 470, 8, "Epochs")]
+    words += [(72, 400, 9, CAPTION)]
+    words += [(72, 375 - 11 * n, 9, PROSE) for n in range(6)]
+    return page_of(words, boxes=[(72, 560, 320, 100), (72, 430, 320, 100)])
+
+
 class Figures(unittest.TestCase):
     def convert(self, tmp):
         f = Path(tmp) / "paper.pdf"
@@ -214,6 +225,26 @@ class Figures(unittest.TestCase):
             self.assertEqual(md.count(CAPTION), 1)
             self.assertNotIn("Epochs", md)   # (the words drawn on it are its own)
             self.assertEqual(md.count("deeper on request"), 16)
+
+    def test_a_two_panel_figure_is_cut_whole_despite_its_labels(self):
+        try:
+            import pypdfium2   # noqa: F401
+        except ImportError:
+            self.skipTest("pypdfium2 is not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "paper.pdf"
+            f.write_bytes(with_two_panels())
+            out = pdftext.convert(f, Path(tmp) / "out")
+            sc = pdfdoc.read_output(out)
+            pics = [b for p in sc["pages"] for b in p["blocks"] if b["type"] == "image"]
+            self.assertEqual(len(pics), 1)
+            self.assertTrue((out / pics[0]["image_source"]).is_file())
+            self.assertEqual(pics[0]["captions"][0]["content"], CAPTION)
+            x0, y0, x1, y1 = pics[0]["bbox"]   # (fractions of the page, from its upper left corner)
+            # both panels: the top one runs y 560-660 of 792, the bottom one 430-530
+            self.assertTrue(0.1 < x0 < 0.13 and 0.15 < y0 < 0.18 and 0.6 < x1 < 0.67 and 0.45 < y1 < 0.48, pics[0]["bbox"])
+            title, _, md = pdfdoc.to_markdown(sc, "paper.pdf")
+            self.assertEqual(md.count("deeper on request"), 9)   # (no prose swallowed by the wider crop)
 
     def test_without_pypdfium2_the_caption_stays(self):
         import sys

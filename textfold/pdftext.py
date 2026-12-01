@@ -248,6 +248,12 @@ def _is_caption(line):
     return bool(CAPTION_AT.match(line["text"]) or (line["bold"] and FIGURE.match(line["text"])))
 
 
+def _short_label(line):
+    """A subfigure's label ("(A)", "(B)"), set larger than the prose yet no heading: a line of one short token."""
+    text = line["text"]
+    return len(text) <= 4 and len(text.split()) == 1
+
+
 def _words_of(s):
     return re.findall(r"\w+", s.lower())
 
@@ -282,8 +288,8 @@ def _region(cap, lines, shapes, span, body, col, up):
     def drawn_on(l):   # words set on a drawing (a diagram's boxes, a plot's title): its labels, not the page's prose
         x, y = (l["x0"] + l["x1"]) / 2, (l["base"] + l["top"]) / 2
         return any(s[0] <= x <= s[2] and s[1] <= y <= s[3] and (s[2] - s[0]) * (s[3] - s[1]) > 1600 for s in shapes)
-    stops = [l for l in side if _is_caption(l) or TABLE_AT.match(l["text"]) or (not drawn_on(l) and (l["size"] > body + 1
-             or (abs(l["size"] - body) < 0.6 and l["x1"] - l["x0"] > 0.6 * col)))]
+    stops = [l for l in side if _is_caption(l) or TABLE_AT.match(l["text"]) or (not drawn_on(l) and not _short_label(l)
+             and (l["size"] > body + 1 or (abs(l["size"] - body) < 0.6 and l["x1"] - l["x0"] > 0.6 * col)))]
     stop_ids, grew = {id(l) for l in stops}, True
     while grew:   # and the lines of their paragraphs: a caption's next lines, a paragraph's short last one
         grew = False
