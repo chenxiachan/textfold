@@ -116,6 +116,8 @@ The button reads a page only when you click it, and hands it to TextFold on this
 
 **[Download the app](https://chenxiachan.github.io/textfold/#download)** for macOS (Apple silicon or Intel) or Windows. Everything it needs is inside, Python included.
 
+On iPhone or iPad, [build the native SwiftUI reader in Xcode](ios/NativeApp/README.md) to open your exported documents offline.
+
 Or install the Python package, on any system and for your own pipeline:
 
 ```bash

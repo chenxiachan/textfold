@@ -1,0 +1,601 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		098216101FA99B018DED6CD5 /* TextFoldZotero in Frameworks */ = {isa = PBXBuildFile; productRef = 7771ED865ED0EA08468B09C3 /* TextFoldZotero */; };
+		2975213B2CA391119AD9C33E /* TextFoldImport in Frameworks */ = {isa = PBXBuildFile; productRef = F06334E7C64D7668F17AD381 /* TextFoldImport */; };
+		2F50C983B89D194FB696E3C2 /* ReadingWordMorphTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134B942D9D040D4D95E0FEF6 /* ReadingWordMorphTests.swift */; };
+		317EE4883B982B11C8734028 /* example.json in Resources */ = {isa = PBXBuildFile; fileRef = E1F84BF890F4B730C6689B28 /* example.json */; };
+		3560234B62DC75718D6092E1 /* TextFoldTransfer in Frameworks */ = {isa = PBXBuildFile; productRef = C5F639030075F4CD780C5386 /* TextFoldTransfer */; };
+		4B85F477E285E1EE78DBA1EA /* TextFoldAnnotations in Frameworks */ = {isa = PBXBuildFile; productRef = BA17C0C13169CED438BDFFE3 /* TextFoldAnnotations */; };
+		58DE111498D69F55CD7BF26C /* OriginalDocumentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EA9A374E29D396A064B2536 /* OriginalDocumentView.swift */; };
+		660B0B33241F65914771A610 /* NativeReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3CCCFD60D9C29FDFE2477C2 /* NativeReaderTests.swift */; };
+		810936EB53B22DE5E332A1A0 /* ReadingWordMorph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FCB25A54D57C941CA1C043E /* ReadingWordMorph.swift */; };
+		88AEB7ABCD7EB8DD0DDC290F /* TextFoldSourcesImport in Frameworks */ = {isa = PBXBuildFile; productRef = 4D74E3D2F37A5532C2CBE111 /* TextFoldSourcesImport */; };
+		8CD673EFFD5E409528803F11 /* TopicOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 121D47C2F8BF3BA397E228F6 /* TopicOverview.swift */; };
+		9CE3FEED814AFA0F1456F1FF /* NativeLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6DC1321B977CD8E1D485872 /* NativeLibrary.swift */; };
+		A0F08C62077164BACE23C7AC /* NativeDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 491BC4495112E0611963E7B0 /* NativeDocument.swift */; };
+		A4922B225AC90FE49C7A770C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D098AF460FCF661FB6857D37 /* Assets.xcassets */; };
+		AFEE6ADE80006B703B710EC3 /* TextFoldNativeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 545125AC5212B8DF91A667D2 /* TextFoldNativeApp.swift */; };
+		B5923601669222A28BAC07EB /* NativeReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC529D7AEF65D2370E5569A8 /* NativeReader.swift */; };
+		B8860EFF22001F5FC02A2B69 /* example.md in Resources */ = {isa = PBXBuildFile; fileRef = 6E4D2FC57A362042C9A95C90 /* example.md */; };
+		BE555AF1D8B3FCD0AEED2C46 /* TextFoldIntelligence in Frameworks */ = {isa = PBXBuildFile; productRef = 959A4D35866F2F8C6DA7C721 /* TextFoldIntelligence */; };
+		D1C3402E788761D9B64383DA /* ReadingGesture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 602CDEEDCF70244A6F0CCA4C /* ReadingGesture.swift */; };
+		D3D3AEA33E54C7120B9796C0 /* example-rich.json in Resources */ = {isa = PBXBuildFile; fileRef = 7D2D385F1F171EFDE0EF7835 /* example-rich.json */; };
+		D8FBDF0503868CE364E6E2B0 /* TextFoldDuoLayout in Frameworks */ = {isa = PBXBuildFile; productRef = 78697AA8118C08C3D442FE93 /* TextFoldDuoLayout */; };
+		DF2E0EE1EB899FFC95B5C524 /* TextFoldNativeBlocks in Frameworks */ = {isa = PBXBuildFile; productRef = B34E64276F34B1C57244E6A2 /* TextFoldNativeBlocks */; };
+		E7D40A9DB6EA58CF2FBC5E0D /* PortableTextFoldDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F8854222490F013AB2E7CB4 /* PortableTextFoldDocument.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7C47F5CFB93D299B587FB695 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6F06E715AC816F96DE134B8B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DBE0415A4D2330616F26FC6C;
+			remoteInfo = TextFoldNative;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0EA9A374E29D396A064B2536 /* OriginalDocumentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginalDocumentView.swift; sourceTree = "<group>"; };
+		121D47C2F8BF3BA397E228F6 /* TopicOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicOverview.swift; sourceTree = "<group>"; };
+		12678762618AEBBAB28C1FEC /* TextFoldNative.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TextFoldNative.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		134B942D9D040D4D95E0FEF6 /* ReadingWordMorphTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingWordMorphTests.swift; sourceTree = "<group>"; };
+		19AD41AC5BE6FC22BDE02283 /* Transfer */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Transfer; path = ../Transfer; sourceTree = SOURCE_ROOT; };
+		1F7B3C318CB8C3C1A16C8FB4 /* Import */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Import; path = ../Import; sourceTree = SOURCE_ROOT; };
+		3FCB25A54D57C941CA1C043E /* ReadingWordMorph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingWordMorph.swift; sourceTree = "<group>"; };
+		45A8FC723926900E7D54F487 /* Intelligence */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Intelligence; path = ../Intelligence; sourceTree = SOURCE_ROOT; };
+		491BC4495112E0611963E7B0 /* NativeDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeDocument.swift; sourceTree = "<group>"; };
+		545125AC5212B8DF91A667D2 /* TextFoldNativeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextFoldNativeApp.swift; sourceTree = "<group>"; };
+		567C707158FEAF15DCA6C149 /* SourcesImport */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SourcesImport; path = ../SourcesImport; sourceTree = SOURCE_ROOT; };
+		602CDEEDCF70244A6F0CCA4C /* ReadingGesture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingGesture.swift; sourceTree = "<group>"; };
+		6073FB39524186E646EF0389 /* Annotations */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Annotations; path = ../Annotations; sourceTree = SOURCE_ROOT; };
+		68A4B44544BE68E4D9D2444D /* NativeBlocks */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NativeBlocks; path = ../NativeBlocks; sourceTree = SOURCE_ROOT; };
+		6E4D2FC57A362042C9A95C90 /* example.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = example.md; sourceTree = "<group>"; };
+		734434B58512811F3C406A7D /* Zotero */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Zotero; path = ../Zotero; sourceTree = SOURCE_ROOT; };
+		7D2D385F1F171EFDE0EF7835 /* example-rich.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "example-rich.json"; sourceTree = "<group>"; };
+		8F8854222490F013AB2E7CB4 /* PortableTextFoldDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortableTextFoldDocument.swift; sourceTree = "<group>"; };
+		94CFE3B0F1DAB52B24B42AE8 /* TextFoldNativeTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = TextFoldNativeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A6DC1321B977CD8E1D485872 /* NativeLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeLibrary.swift; sourceTree = "<group>"; };
+		C3CCCFD60D9C29FDFE2477C2 /* NativeReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeReaderTests.swift; sourceTree = "<group>"; };
+		CA9752EAA104D52F7910F55C /* DuoLayout */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DuoLayout; path = ../DuoLayout; sourceTree = SOURCE_ROOT; };
+		D098AF460FCF661FB6857D37 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		DC529D7AEF65D2370E5569A8 /* NativeReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeReader.swift; sourceTree = "<group>"; };
+		E1F84BF890F4B730C6689B28 /* example.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = example.json; sourceTree = "<group>"; };
+		F224189C3C1F5CE1DEF8227A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		37561D235C9BAD33D8A219A8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2975213B2CA391119AD9C33E /* TextFoldImport in Frameworks */,
+				D8FBDF0503868CE364E6E2B0 /* TextFoldDuoLayout in Frameworks */,
+				4B85F477E285E1EE78DBA1EA /* TextFoldAnnotations in Frameworks */,
+				BE555AF1D8B3FCD0AEED2C46 /* TextFoldIntelligence in Frameworks */,
+				3560234B62DC75718D6092E1 /* TextFoldTransfer in Frameworks */,
+				88AEB7ABCD7EB8DD0DDC290F /* TextFoldSourcesImport in Frameworks */,
+				098216101FA99B018DED6CD5 /* TextFoldZotero in Frameworks */,
+				DF2E0EE1EB899FFC95B5C524 /* TextFoldNativeBlocks in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2D9B24C65245E461F0DC7AFC = {
+			isa = PBXGroup;
+			children = (
+				9122F64E5BCC33E70255ABFA /* App */,
+				7353A2D177671B5A365FA6C3 /* Packages */,
+				5F7C2F26233D4D5B6837D0A2 /* Resources */,
+				46582D698B50D1BF4506D9DE /* Tests */,
+				7053AEA3AF011FAF2B41D0D2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		46582D698B50D1BF4506D9DE /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				C3CCCFD60D9C29FDFE2477C2 /* NativeReaderTests.swift */,
+				134B942D9D040D4D95E0FEF6 /* ReadingWordMorphTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		5F7C2F26233D4D5B6837D0A2 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				D098AF460FCF661FB6857D37 /* Assets.xcassets */,
+				7D2D385F1F171EFDE0EF7835 /* example-rich.json */,
+				E1F84BF890F4B730C6689B28 /* example.json */,
+				6E4D2FC57A362042C9A95C90 /* example.md */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		7053AEA3AF011FAF2B41D0D2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				12678762618AEBBAB28C1FEC /* TextFoldNative.app */,
+				94CFE3B0F1DAB52B24B42AE8 /* TextFoldNativeTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7353A2D177671B5A365FA6C3 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				6073FB39524186E646EF0389 /* Annotations */,
+				CA9752EAA104D52F7910F55C /* DuoLayout */,
+				1F7B3C318CB8C3C1A16C8FB4 /* Import */,
+				45A8FC723926900E7D54F487 /* Intelligence */,
+				68A4B44544BE68E4D9D2444D /* NativeBlocks */,
+				567C707158FEAF15DCA6C149 /* SourcesImport */,
+				19AD41AC5BE6FC22BDE02283 /* Transfer */,
+				734434B58512811F3C406A7D /* Zotero */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		9122F64E5BCC33E70255ABFA /* App */ = {
+			isa = PBXGroup;
+			children = (
+				F224189C3C1F5CE1DEF8227A /* Info.plist */,
+				491BC4495112E0611963E7B0 /* NativeDocument.swift */,
+				A6DC1321B977CD8E1D485872 /* NativeLibrary.swift */,
+				DC529D7AEF65D2370E5569A8 /* NativeReader.swift */,
+				0EA9A374E29D396A064B2536 /* OriginalDocumentView.swift */,
+				8F8854222490F013AB2E7CB4 /* PortableTextFoldDocument.swift */,
+				602CDEEDCF70244A6F0CCA4C /* ReadingGesture.swift */,
+				3FCB25A54D57C941CA1C043E /* ReadingWordMorph.swift */,
+				545125AC5212B8DF91A667D2 /* TextFoldNativeApp.swift */,
+				121D47C2F8BF3BA397E228F6 /* TopicOverview.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DBE0415A4D2330616F26FC6C /* TextFoldNative */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 906B108200E31D9D3438236C /* Build configuration list for PBXNativeTarget "TextFoldNative" */;
+			buildPhases = (
+				09D110DCADB98B03EED2F7A4 /* Sources */,
+				C4B3B22D0D4DD172DB7AB7A1 /* Resources */,
+				37561D235C9BAD33D8A219A8 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TextFoldNative;
+			packageProductDependencies = (
+				F06334E7C64D7668F17AD381 /* TextFoldImport */,
+				78697AA8118C08C3D442FE93 /* TextFoldDuoLayout */,
+				BA17C0C13169CED438BDFFE3 /* TextFoldAnnotations */,
+				959A4D35866F2F8C6DA7C721 /* TextFoldIntelligence */,
+				C5F639030075F4CD780C5386 /* TextFoldTransfer */,
+				4D74E3D2F37A5532C2CBE111 /* TextFoldSourcesImport */,
+				7771ED865ED0EA08468B09C3 /* TextFoldZotero */,
+				B34E64276F34B1C57244E6A2 /* TextFoldNativeBlocks */,
+			);
+			productName = TextFoldNative;
+			productReference = 12678762618AEBBAB28C1FEC /* TextFoldNative.app */;
+			productType = "com.apple.product-type.application";
+		};
+		F49CF83D2288AF0ED72F3FE7 /* TextFoldNativeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5788549A906217D825A591DF /* Build configuration list for PBXNativeTarget "TextFoldNativeTests" */;
+			buildPhases = (
+				A5E769F1D145EB5022676AE5 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1AEC14B6C64C0746A591079E /* PBXTargetDependency */,
+			);
+			name = TextFoldNativeTests;
+			packageProductDependencies = (
+			);
+			productName = TextFoldNativeTests;
+			productReference = 94CFE3B0F1DAB52B24B42AE8 /* TextFoldNativeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		6F06E715AC816F96DE134B8B /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = F8E695F7026F13FE40B2058C /* Build configuration list for PBXProject "TextFoldNative" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 2D9B24C65245E461F0DC7AFC;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				B0E985C865D79780FF596596 /* XCLocalSwiftPackageReference "../Annotations" */,
+				B82829D3C6B7D03D4B349DA1 /* XCLocalSwiftPackageReference "../DuoLayout" */,
+				713B96AEAFB3C617DC907552 /* XCLocalSwiftPackageReference "../Import" */,
+				0A7933897FB43BC0381D6C10 /* XCLocalSwiftPackageReference "../Intelligence" */,
+				49B3AF7A5955BF60F60F7339 /* XCLocalSwiftPackageReference "../NativeBlocks" */,
+				5B9F4EDE08A2E722553A4113 /* XCLocalSwiftPackageReference "../SourcesImport" */,
+				B2778F9D9F0C417F0C813D08 /* XCLocalSwiftPackageReference "../Transfer" */,
+				46AD23CB7B3162E783227BF5 /* XCLocalSwiftPackageReference "../Zotero" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7053AEA3AF011FAF2B41D0D2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DBE0415A4D2330616F26FC6C /* TextFoldNative */,
+				F49CF83D2288AF0ED72F3FE7 /* TextFoldNativeTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C4B3B22D0D4DD172DB7AB7A1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A4922B225AC90FE49C7A770C /* Assets.xcassets in Resources */,
+				D3D3AEA33E54C7120B9796C0 /* example-rich.json in Resources */,
+				317EE4883B982B11C8734028 /* example.json in Resources */,
+				B8860EFF22001F5FC02A2B69 /* example.md in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		09D110DCADB98B03EED2F7A4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A0F08C62077164BACE23C7AC /* NativeDocument.swift in Sources */,
+				9CE3FEED814AFA0F1456F1FF /* NativeLibrary.swift in Sources */,
+				B5923601669222A28BAC07EB /* NativeReader.swift in Sources */,
+				58DE111498D69F55CD7BF26C /* OriginalDocumentView.swift in Sources */,
+				E7D40A9DB6EA58CF2FBC5E0D /* PortableTextFoldDocument.swift in Sources */,
+				D1C3402E788761D9B64383DA /* ReadingGesture.swift in Sources */,
+				810936EB53B22DE5E332A1A0 /* ReadingWordMorph.swift in Sources */,
+				AFEE6ADE80006B703B710EC3 /* TextFoldNativeApp.swift in Sources */,
+				8CD673EFFD5E409528803F11 /* TopicOverview.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5E769F1D145EB5022676AE5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				660B0B33241F65914771A610 /* NativeReaderTests.swift in Sources */,
+				2F50C983B89D194FB696E3C2 /* ReadingWordMorphTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		1AEC14B6C64C0746A591079E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DBE0415A4D2330616F26FC6C /* TextFoldNative */;
+			targetProxy = 7C47F5CFB93D299B587FB695 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		3293A4ECE1C2B6395466C3FF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.textfold.native;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		3A9379737A33FB8C40C2B955 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.textfold.native.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TextFoldNative.app/TextFoldNative";
+			};
+			name = Release;
+		};
+		7B0C1F24C52A30B11663D725 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.textfold.native;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		8FB6E673580583AD49E1D3CD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.textfold.native.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TextFoldNative.app/TextFoldNative";
+			};
+			name = Debug;
+		};
+		CAF97FA45D24D7E77AB0F5F1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 8;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E772DA160E7F4E15F104BEBF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 8;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5788549A906217D825A591DF /* Build configuration list for PBXNativeTarget "TextFoldNativeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8FB6E673580583AD49E1D3CD /* Debug */,
+				3A9379737A33FB8C40C2B955 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		906B108200E31D9D3438236C /* Build configuration list for PBXNativeTarget "TextFoldNative" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3293A4ECE1C2B6395466C3FF /* Debug */,
+				7B0C1F24C52A30B11663D725 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F8E695F7026F13FE40B2058C /* Build configuration list for PBXProject "TextFoldNative" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CAF97FA45D24D7E77AB0F5F1 /* Debug */,
+				E772DA160E7F4E15F104BEBF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		0A7933897FB43BC0381D6C10 /* XCLocalSwiftPackageReference "../Intelligence" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Intelligence;
+		};
+		46AD23CB7B3162E783227BF5 /* XCLocalSwiftPackageReference "../Zotero" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Zotero;
+		};
+		49B3AF7A5955BF60F60F7339 /* XCLocalSwiftPackageReference "../NativeBlocks" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../NativeBlocks;
+		};
+		5B9F4EDE08A2E722553A4113 /* XCLocalSwiftPackageReference "../SourcesImport" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../SourcesImport;
+		};
+		713B96AEAFB3C617DC907552 /* XCLocalSwiftPackageReference "../Import" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Import;
+		};
+		B0E985C865D79780FF596596 /* XCLocalSwiftPackageReference "../Annotations" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Annotations;
+		};
+		B2778F9D9F0C417F0C813D08 /* XCLocalSwiftPackageReference "../Transfer" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Transfer;
+		};
+		B82829D3C6B7D03D4B349DA1 /* XCLocalSwiftPackageReference "../DuoLayout" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../DuoLayout;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4D74E3D2F37A5532C2CBE111 /* TextFoldSourcesImport */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TextFoldSourcesImport;
+		};
+		7771ED865ED0EA08468B09C3 /* TextFoldZotero */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TextFoldZotero;
+		};
+		78697AA8118C08C3D442FE93 /* TextFoldDuoLayout */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TextFoldDuoLayout;
+		};
+		959A4D35866F2F8C6DA7C721 /* TextFoldIntelligence */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TextFoldIntelligence;
+		};
+		B34E64276F34B1C57244E6A2 /* TextFoldNativeBlocks */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TextFoldNativeBlocks;
+		};
+		BA17C0C13169CED438BDFFE3 /* TextFoldAnnotations */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TextFoldAnnotations;
+		};
+		C5F639030075F4CD780C5386 /* TextFoldTransfer */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TextFoldTransfer;
+		};
+		F06334E7C64D7668F17AD381 /* TextFoldImport */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TextFoldImport;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 6F06E715AC816F96DE134B8B /* Project object */;
+}

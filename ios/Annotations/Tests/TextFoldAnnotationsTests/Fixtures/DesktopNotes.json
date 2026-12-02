@@ -1,0 +1,66 @@
+{
+ "format": "textfold/notes",
+ "version": 1,
+ "paper": {
+  "id": "md-river-readings-e6f4bde4",
+  "version": "",
+  "title": "River readings",
+  "url": ""
+ },
+ "notes": [
+  {
+   "id": "n-river-fixture",
+   "kind": "ask",
+   "anchor": {
+    "unit": "p-5eadff2e",
+    "section": "abstract",
+    "tokens": [
+     4,
+     7
+    ],
+    "sents": [
+     0
+    ],
+    "quote": {
+     "exact": "café and 東京",
+     "prefix": "The river gauge shows ",
+     "suffix": ". Measurements continue every day."
+    },
+    "lang": "en",
+    "level": 2,
+    "shown": {
+     "words": [
+      0,
+      2
+     ],
+     "exact": "River levels rise"
+    }
+   },
+   "text": "Confirm the reading.",
+   "thread": [
+    {
+     "q": "What does this show?",
+     "a": "The gauge shows café and 東京. [[p-5eadff2e]]",
+     "takeaway": "River levels rise.",
+     "cites": [
+      "p-5eadff2e"
+     ],
+     "next": [
+      "Why?"
+     ],
+     "model": "fixture",
+     "lang": "en",
+     "at": "2026-10-03T10:00:00Z"
+    },
+    {
+     "q": "What next?",
+     "a": "",
+     "pending": true,
+     "lang": "en"
+    }
+   ],
+   "created": "2026-10-03T10:00:00Z",
+   "updated": "2026-10-03T10:00:00Z"
+  }
+ ]
+}

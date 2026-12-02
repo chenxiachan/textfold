@@ -1,0 +1,21 @@
+name: ReaderHitches
+options:
+  deploymentTarget:
+    iOS: "27.0"
+targets:
+  ReaderHitches:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.textfold.readerhitches
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  ReaderHitches:
+    build:
+      targets:
+        ReaderHitches: [test]
+    test:
+      targets: [ReaderHitches]
