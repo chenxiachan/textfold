@@ -530,9 +530,9 @@ final class NativeReaderTests: XCTestCase {
         ]
         let anchor = try XCTUnwrap(NativePinchAnchor(at: CGPoint(x: 190, y: 170), frames: frames, fallback: "first"))
         XCTAssertEqual(anchor.id, "second")
-        XCTAssertEqual(anchor.correction(for: try XCTUnwrap(frames["second"])), 0)
-        XCTAssertEqual(anchor.correction(for: CGRect(x: 22, y: 225, width: 350, height: 80)), 75)
-        XCTAssertEqual(anchor.correction(for: CGRect(x: 22, y: 125, width: 350, height: 20)), -40)
+        XCTAssertEqual(anchor.displacement(top: 160, height: 40), 0)
+        XCTAssertEqual(anchor.displacement(top: 225, height: 80), 75)
+        XCTAssertEqual(anchor.displacement(top: 125, height: 20), -40)
     }
 
     func testTopicCardsOnTheSameRowUseTheHorizontalFocalPoint() throws {
@@ -542,7 +542,36 @@ final class NativeReaderTests: XCTestCase {
         ]
         let anchor = try XCTUnwrap(NativePinchAnchor(at: CGPoint(x: 240, y: 102), frames: frames, fallback: "first"))
         XCTAssertEqual(anchor.id, "second")
-        XCTAssertEqual(anchor.correction(for: CGRect(x: 22, y: 200, width: 350, height: 84)), 140)
+        XCTAssertEqual(anchor.displacement(top: 200, height: 84), 140)
+    }
+
+    @MainActor
+    func testRepeatedViewportMeasurementsCannotDoubleApplyPinchReflow() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        let scroll = UIScrollView(frame: window.bounds)
+        window.addSubview(scroll)
+        scroll.contentSize = CGSize(width: 320, height: 1200)
+        scroll.contentOffset.y = 200
+        let coordinator = NativePinchScroll()
+        coordinator.passage = scroll
+        func layout(viewportY: CGFloat, contentY: CGFloat) {
+            let rect = CGRect(x: 0, y: viewportY, width: 320, height: 40)
+            coordinator.update(["row": NativePinchFrame(viewport: rect, contentY: contentY)], topic: false)
+        }
+
+        layout(viewportY: 100, contentY: 300)
+        // Touch down in the margin just above the row.
+        coordinator.begin(at: CGPoint(x: 100, y: 94), fallback: nil, topic: false)
+        layout(viewportY: 100, contentY: 300)
+        XCTAssertEqual(scroll.contentOffset.y, 200)
+        layout(viewportY: 155, contentY: 355)
+        XCTAssertEqual(scroll.contentOffset.y, 255)
+        layout(viewportY: 155, contentY: 355)
+        XCTAssertEqual(scroll.contentOffset.y, 255)
+        layout(viewportY: 45, contentY: 300)
+        XCTAssertEqual(scroll.contentOffset.y, 200)
+        layout(viewportY: 45, contentY: 300)
+        XCTAssertEqual(scroll.contentOffset.y, 200)
     }
 
     @MainActor
@@ -625,12 +654,13 @@ final class NativeReaderTests: XCTestCase {
                 }
                 .scrollTargetLayout()
                 .padding(20)
+                .coordinateSpace(name: NativePinchFrames.contentSpace)
                 .background(NativePinchScrollProbe(attach: { coordinator.passage = $0 }))
             }
             .scrollPosition($position, anchor: .top)
             .onPreferenceChange(NativePinchFrames.self) {
                 coordinator.update($0, topic: false)
-                observe($0)
+                observe($0.mapValues(\.viewport))
             }
             .coordinateSpace(name: NativePinchFrames.space)
         }

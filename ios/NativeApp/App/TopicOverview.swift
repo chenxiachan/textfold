@@ -158,6 +158,7 @@ struct NativeTopicView: View {
                         .accessibilityHidden(true)
                     }
                     .padding(22)
+                    .coordinateSpace(name: NativePinchFrames.contentSpace)
                     .background(NativePinchScrollProbe(attach: { focalScroll.topic = $0 }))
             }
             .defaultScrollAnchor(.topLeading)
@@ -173,6 +174,7 @@ struct NativeTopicView: View {
                 .frame(maxWidth: 716, alignment: .leading)
                 .padding(22)
                 .frame(maxWidth: .infinity)
+                .coordinateSpace(name: NativePinchFrames.contentSpace)
                 .background(NativePinchScrollProbe(attach: { focalScroll.topic = $0 }))
             }
             .onScrollPhaseChange { _, phase in

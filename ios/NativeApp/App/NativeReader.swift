@@ -320,6 +320,7 @@ struct NativeReader: View {
             .padding(.vertical, 28)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
+            .coordinateSpace(name: NativePinchFrames.contentSpace)
             .background(NativePinchScrollProbe(attach: { focalScroll.passage = $0 }))
         }
         .onPreferenceChange(NativePinchFrames.self) { focalScroll.update($0, topic: false) }

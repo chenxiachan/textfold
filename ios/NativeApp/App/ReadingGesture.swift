@@ -19,24 +19,31 @@ struct NativePinchAnchor {
         }
         guard let id = nearest?.key ?? fallback else { return nil }
         self.id = id
-        y = point.y
         if let frame = nearest?.value {
+            y = min(frame.maxY, max(frame.minY, point.y))
             fraction = min(1, max(0, (point.y - frame.minY) / frame.height))
         } else {
+            y = point.y
             fraction = 0.5
         }
     }
 
-    func correction(for frame: CGRect) -> CGFloat {
-        frame.minY + frame.height * fraction - y
+    func displacement(top: CGFloat, height: CGFloat) -> CGFloat {
+        top + height * fraction - y
     }
+}
+
+struct NativePinchFrame: Equatable {
+    let viewport: CGRect
+    let contentY: CGFloat
 }
 
 struct NativePinchFrames: PreferenceKey {
     static let space = "native-reader-pinch"
-    static let defaultValue: [String: CGRect] = [:]
+    static let contentSpace = "native-reader-pinch-content"
+    static let defaultValue: [String: NativePinchFrame] = [:]
 
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+    static func reduce(value: inout [String: NativePinchFrame], nextValue: () -> [String: NativePinchFrame]) {
         value.merge(nextValue(), uniquingKeysWith: { _, newer in newer })
     }
 }
@@ -45,8 +52,9 @@ extension View {
     func nativePinchFrame(_ id: String) -> some View {
         background {
             GeometryReader { geometry in
-                Color.clear.preference(key: NativePinchFrames.self,
-                                       value: [id: geometry.frame(in: .named(NativePinchFrames.space))])
+                let frame = NativePinchFrame(viewport: geometry.frame(in: .named(NativePinchFrames.space)),
+                                             contentY: geometry.frame(in: .named(NativePinchFrames.contentSpace)).minY)
+                Color.clear.preference(key: NativePinchFrames.self, value: [id: frame])
             }
             .allowsHitTesting(false)
         }
@@ -57,22 +65,37 @@ extension View {
 final class NativePinchScroll {
     weak var passage: UIScrollView?
     weak var topic: UIScrollView?
-    private var passageFrames: [String: CGRect] = [:]
-    private var topicFrames: [String: CGRect] = [:]
+    private var passageFrames: [String: NativePinchFrame] = [:]
+    private var topicFrames: [String: NativePinchFrame] = [:]
     private var topicViewport = CGRect.zero
     var topicOffsets: [Bool: CGPoint] = [:]
-    var anchor: NativePinchAnchor?
     var isPinching = false
+    private weak var anchoredScroll: UIScrollView?
+    private var contentOriginY: CGFloat = 0
+    var anchor: NativePinchAnchor? {
+        didSet { anchoredScroll = nil }
+    }
+
+    private func alignCoordinates(_ frame: NativePinchFrame, in scroll: UIScrollView) {
+        anchoredScroll = scroll
+        contentOriginY = scroll.contentOffset.y + frame.viewport.minY - frame.contentY
+    }
 
     func begin(at point: CGPoint, fallback: String?, topic: Bool) {
         isPinching = true
-        anchor = NativePinchAnchor(at: point, frames: topic ? topicFrames : passageFrames, fallback: fallback)
+        let frames = topic ? topicFrames : passageFrames
+        anchor = NativePinchAnchor(at: point, frames: frames.mapValues(\.viewport), fallback: fallback)
+        if let anchor, let frame = frames[anchor.id], let scroll = topic ? self.topic : passage {
+            alignCoordinates(frame, in: scroll)
+        }
     }
 
     func holdSelected(_ id: String?) {
-        guard let id, let frame = passageFrames[id], let passage,
-              frame.maxY > 0, frame.minY < passage.bounds.height else { anchor = nil; return }
+        guard let id, let measured = passageFrames[id], let passage,
+              measured.viewport.maxY > 0, measured.viewport.minY < passage.bounds.height else { anchor = nil; return }
+        let frame = measured.viewport
         anchor = NativePinchAnchor(at: CGPoint(x: frame.midX, y: max(0, frame.minY)), frames: [id: frame], fallback: id)
+        alignCoordinates(measured, in: passage)
     }
 
     func topicDidScroll() {
@@ -81,10 +104,10 @@ final class NativePinchScroll {
 
     func topicContains(_ id: String) -> Bool {
         guard let frame = topicFrames[id] else { return false }
-        return topicViewport.intersects(frame)
+        return topicViewport.intersects(frame.viewport)
     }
 
-    func update(_ frames: [String: CGRect], topic isTopic: Bool) {
+    func update(_ frames: [String: NativePinchFrame], topic isTopic: Bool) {
         if isTopic {
             topicFrames = frames
             if let topic { topicViewport = CGRect(origin: .zero, size: topic.bounds.size) }
@@ -93,10 +116,12 @@ final class NativePinchScroll {
         }
         guard let anchor, let frame = frames[anchor.id],
               let scroll = isTopic ? topic : passage, scroll.window != nil else { return }
-        // Adjust the viewport by the measured displacement without issuing another row-alignment request.
+        // A preference can arrive after UIKit has already applied the previous correction.
+        // Target a position in the document instead of adding that correction again.
+        if anchoredScroll !== scroll { alignCoordinates(frame, in: scroll) }
         let minY = -scroll.adjustedContentInset.top
         let maxY = max(minY, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
-        let y = min(maxY, max(minY, scroll.contentOffset.y + anchor.correction(for: frame)))
+        let y = min(maxY, max(minY, contentOriginY + anchor.displacement(top: frame.contentY, height: frame.viewport.height)))
         if abs(y - scroll.contentOffset.y) >= 0.5 {
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
         }
