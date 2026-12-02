@@ -38,7 +38,17 @@ xcodebuild -project ReaderHitches.xcodeproj -scheme ReaderHitches \
   test -resultBundlePath zoom.xcresult 2>&1 | tee zoom.log
 ```
 
-Each iteration starts at Takeaway, pinches outward and checks that the selected level increased, then taps Full and Takeaway. XCTest reports application CPU and hitch metrics for the entire sequence. The independent `testDirectionAtEndsAndRoundTrip` checks pinches against both ends, expansion from Topic and compression from Full. Run that method by changing the `-only-testing` selector and output paths. It measures successive gestures in opposite directions. A reversal within a single gesture requires the reader's gesture-state tests or a hands-on check.
+Each iteration starts at Takeaway, pinches outward and checks that the selected level increased, then taps Full and Takeaway. XCTest reports application CPU and hitch metrics for the entire sequence.
+
+## Verify direction at every level on the Duo simulator
+
+Open the benchmark paper in the native app. With an [agent-device](https://github.com/callstack/agent-device) session bound to that simulator, choose a point in the reading pane that leaves room for both fingers above and below it. Use the same point throughout. For example, in the 678 × 466 landscape reader the run used:
+
+```sh
+uv run --no-project python direction.py "$AGENT_DEVICE" 233 270
+```
+
+The check applies two-finger transforms at that point and reads the selected level after each. It checks both attempts to go beyond a stop and all eight adjacent level transitions. A reversal within a single gesture requires the reader's gesture-state tests or a hands-on check. XCTest's element-wide inward pinch can place one finger on the navigation bar and the other on the bottom controls when a scroll view extends under both. The directional check supplies two paths within the reading pane.
 
 ## Count physical display presentations
 
