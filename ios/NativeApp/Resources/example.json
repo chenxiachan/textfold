@@ -1,0 +1,118 @@
+{
+  "format": "textfold/doc",
+  "version": 0,
+  "id": "md-reading-the-river-362dc972",
+  "lang": "en",
+  "title": "Reading the River",
+  "authors": [],
+  "date": "",
+  "source": {
+    "kind": "markdown",
+    "url": "",
+    "snapshot": "",
+    "label": "example.md",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0"
+  },
+  "levels": [
+    "topic",
+    "takeaway",
+    "key",
+    "brief",
+    "full"
+  ],
+  "written": [
+    "topic",
+    "takeaway",
+    "key"
+  ],
+  "provenance": {
+    "made_with": "TextFold 0.10.58",
+    "exported": "2026-12-02T00:00:00Z",
+    "ai_generated": false,
+    "model": "",
+    "levels_made": "",
+    "local": true
+  },
+  "sections": [
+    {
+      "id": "sec-the-gauge",
+      "num": "",
+      "title": "The gauge",
+      "depth": 1,
+      "takeaway": "",
+      "topic": "",
+      "units": [
+        {
+          "id": "p-dec59901",
+          "kind": "paragraph",
+          "role": "context",
+          "full": "A river gauge records the height of the water every morning. The measurements tell us when melting snow reaches the valley. In the field log, the station is called Côte du Pin.",
+          "sentences": [
+            "A river gauge records the height of the water every morning.",
+            "The measurements tell us when melting snow reaches the valley.",
+            "In the field log, the station is called Côte du Pin."
+          ],
+          "brief": [
+            "A river gauge records the height of the water every morning."
+          ],
+          "evidence": [
+            0
+          ],
+          "key": "A river gauge records the height of the water every morning.",
+          "takeaway": "A river gauge records the height of the water every morning",
+          "topic": "A river gauge"
+        }
+      ]
+    },
+    {
+      "id": "sec-estimating-flow",
+      "num": "",
+      "title": "Estimating flow",
+      "depth": 1,
+      "takeaway": "",
+      "topic": "",
+      "units": [
+        {
+          "id": "p-a58ec398",
+          "kind": "paragraph",
+          "role": "context",
+          "full": "Water speed is written as $v$. The cross-sectional area is written as $A$. Multiplying the two gives the estimated flow:",
+          "sentences": [
+            "Water speed is written as $v$.",
+            "The cross-sectional area is written as $A$.",
+            "Multiplying the two gives the estimated flow:"
+          ],
+          "brief": [
+            "Water speed is written as $v$."
+          ],
+          "evidence": [
+            0
+          ],
+          "key": "Water speed is written as $v$.",
+          "takeaway": "Water speed is written as $v$",
+          "topic": "Water speed is"
+        },
+        {
+          "id": "p-d970ef14",
+          "kind": "paragraph",
+          "role": "context",
+          "full": "The gauge rises as snow melts. The spring estimate is twelve cubic metres per second.",
+          "sentences": [
+            "The gauge rises as snow melts.",
+            "The spring estimate is twelve cubic metres per second."
+          ],
+          "brief": [
+            "The gauge rises as snow melts."
+          ],
+          "evidence": [
+            0
+          ],
+          "key": "The gauge rises as snow melts.",
+          "takeaway": "The gauge rises as snow melts",
+          "topic": "The gauge rises"
+        }
+      ]
+    }
+  ],
+  "links": []
+}

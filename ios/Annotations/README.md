@@ -1,0 +1,12 @@
+# TextFold annotations
+
+Add the local Swift package at `ios/Annotations` and import `TextFoldAnnotations`. It targets iOS 16 and macOS 13.
+
+- Create a `NotesStore(documentDirectory:paper:)` for the library document. The store reads and atomically replaces its `notes.json`. Process-local readers and writers share a lock. The host owns coordination with other processes and the rest of the document revision.
+- The web host can give the reader `load().notes` encoded as a JSON array. Pass each localStorage note array to `saveReaderNotes(_:expected:)` with the last saved notes, and retain the returned notes for the next write. The first save can seed bundled notes using an empty baseline. Call `updateNote(id:_:)` to change part of an existing note. The editor uses it so it can save while an Ask answer arrives.
+- `importJSON(_:)` accepts all three desktop names for version 1 and writes the current name. It adds new IDs and keeps local notes on collisions. Use `settleLegacyEnglish(sourceLanguage:availableLanguages:)` before installing a document’s first English translation if its source language is different.
+- For native selection, make an anchor with `AnchorUnit.anchor`, `AnchorEquation.anchor`, or `NoteAnchor` for a section or the whole paper. Pass assembled units in reading order, with source sentence ranges, desktop token spellings and the document’s equation list. After a source edit call `reattach(from:to:)` with the old and new snapshots. `NoteAnchor.target` returns a navigation and mark target for the current language. Pass current Key tokens to check a saved generated line.
+- Present `AnnotationsList(store:newAnchor:onOpen:)` for navigation, creation and editing. Present `AnnotationEditor` directly from a selection. The host owns Ask execution and opening a note in the reader.
+- Use `ObsidianExport.notes` for the per-document file and `ObsidianExport.readingRecord` for an offline record of selected notes. The exports share filenames and block IDs so record links resolve in the same vault. The host can write the returned filename and Markdown through its share or Files UI.
+
+Run `swift test --package-path ios/Annotations`. The bundled desktop fixture is the file written by `textfold.notes.put` after importing synthetic River readings Markdown with café, 東京 and a pending follow-up. The tests also exercise legacy naming and language labels, atomic storage, quote matching, translated sentences and lost-anchor recovery.

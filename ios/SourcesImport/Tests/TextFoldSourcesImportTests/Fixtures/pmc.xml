@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pmc-articleset SYSTEM "https://fixture.invalid/jats.dtd">
+<pmc-articleset>
+<article xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:mml="http://www.w3.org/1998/Math/MathML" xml:lang="fr">
+<front><article-meta>
+<title-group><article-title>Mesures <italic>exactes</italic> &amp; repères</article-title></title-group>
+<article-id pub-id-type="doi">10.1234/mesures</article-id>
+<contrib-group><contrib contrib-type="author"><name><surname>Díaz</surname><given-names>Lucía</given-names></name></contrib></contrib-group>
+<abstract><p>Résumé <italic>littéral</italic>.</p></abstract>
+<pub-date><day>2</day><month>4</month><year>2025</year></pub-date>
+<permissions><license xlink:href="https://creativecommons.org/licenses/by/4.0/"/></permissions>
+<self-uri content-type="pdf" xlink:href="https://papers.example/paper.pdf"/>
+</article-meta></front>
+<body><sec id="sec1"><title>Résultats</title>
+<p>Figure <xref ref-type="fig" rid="f1">1</xref> cites <xref ref-type="bibr" rid="r1">[1]</xref>.
+Visit <ext-link xlink:href="https://papers.example/data?a=1&amp;b=2">data</ext-link>.
+<inline-formula><alternatives><tex-math><![CDATA[x_i^2]]></tex-math><mml:math><mml:mi>x</mml:mi></mml:math></alternatives></inline-formula></p>
+<fig id="f1"><label>Figure 1.</label><caption><p>Valeurs comparées.</p></caption><graphic xlink:href="chart.jpg"/></fig>
+<table-wrap><caption><p>Values</p></caption><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td>A</td><td>B</td></tr></tbody></table></table-wrap>
+</sec></body>
+<back><ref-list><ref id="r1"><label>1.</label><mixed-citation>A. Writer. Source <pub-id pub-id-type="doi">10.1234/source</pub-id>.</mixed-citation></ref></ref-list></back>
+</article>
+</pmc-articleset>

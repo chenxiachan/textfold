@@ -1,0 +1,710 @@
+{
+  "meta": {
+    "id": "md-reading-the-river-362dc972",
+    "version": "",
+    "title": "Reading the River",
+    "authors": [],
+    "date": "",
+    "abs_url": "",
+    "html_url": "",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "source": {
+      "kind": "markdown",
+      "name": "example.md"
+    },
+    "label": "example.md",
+    "unit_ids": "text",
+    "langs": [],
+    "stale": [],
+    "versions": {},
+    "translated": [],
+    "lang": "en",
+    "pending": [],
+    "history": false
+  },
+  "atoms": {
+    "a0": {
+      "kind": "math",
+      "html": "<math alttext=\"v\" class=\"pf-tex\" display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>v</mi></mrow></math>",
+      "alt": "v",
+      "text": ""
+    },
+    "a1": {
+      "kind": "math",
+      "html": "<math alttext=\"A\" class=\"pf-tex\" display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>A</mi></mrow></math>",
+      "alt": "A",
+      "text": ""
+    },
+    "a2": {
+      "kind": "note",
+      "html": "<span class=\"ltx_note ltx_role_footnote\"><sup class=\"ltx_note_mark\">1</sup><span class=\"ltx_note_outer\"><span class=\"ltx_note_content\"><sup class=\"ltx_note_mark\">1</sup>These numbers illustrate the calculation. They are synthetic.  </span></span></span>",
+      "text": ""
+    }
+  },
+  "units": {
+    "p-dec59901": {
+      "id": "p-dec59901",
+      "role": "para",
+      "toks": [
+        {
+          "t": "A",
+          "s": 1
+        },
+        {
+          "t": "river",
+          "s": 1
+        },
+        {
+          "t": "gauge",
+          "s": 1
+        },
+        {
+          "t": "records",
+          "s": 1
+        },
+        {
+          "t": "the",
+          "s": 1
+        },
+        {
+          "t": "height",
+          "s": 1
+        },
+        {
+          "t": "of",
+          "s": 1
+        },
+        {
+          "t": "the",
+          "s": 1
+        },
+        {
+          "t": "water",
+          "s": 1
+        },
+        {
+          "t": "every",
+          "s": 1
+        },
+        {
+          "t": "morning"
+        },
+        {
+          "t": ".",
+          "s": 1
+        },
+        {
+          "t": "The",
+          "s": 1
+        },
+        {
+          "t": "measurements",
+          "s": 1
+        },
+        {
+          "t": "tell",
+          "s": 1
+        },
+        {
+          "t": "us",
+          "s": 1
+        },
+        {
+          "t": "when",
+          "s": 1
+        },
+        {
+          "t": "melting",
+          "s": 1
+        },
+        {
+          "t": "snow",
+          "s": 1
+        },
+        {
+          "t": "reaches",
+          "s": 1
+        },
+        {
+          "t": "the",
+          "s": 1
+        },
+        {
+          "t": "valley"
+        },
+        {
+          "t": ".",
+          "s": 1
+        },
+        {
+          "t": "In",
+          "s": 1
+        },
+        {
+          "t": "the",
+          "s": 1
+        },
+        {
+          "t": "field",
+          "s": 1
+        },
+        {
+          "t": "log"
+        },
+        {
+          "t": ",",
+          "s": 1
+        },
+        {
+          "t": "the",
+          "s": 1
+        },
+        {
+          "t": "station",
+          "s": 1
+        },
+        {
+          "t": "is",
+          "s": 1
+        },
+        {
+          "t": "called",
+          "s": 1
+        },
+        {
+          "t": "Côte",
+          "s": 1
+        },
+        {
+          "t": "du",
+          "s": 1
+        },
+        {
+          "t": "Pin"
+        },
+        {
+          "t": "."
+        }
+      ],
+      "sents": [
+        [
+          0,
+          12
+        ],
+        [
+          12,
+          23
+        ],
+        [
+          23,
+          36
+        ]
+      ],
+      "chunk": "sec-the-gauge",
+      "lad": {
+        "role": "context",
+        "ev": [
+          0
+        ],
+        "brief": [
+          {
+            "t": "A",
+            "s": 1,
+            "m": 0
+          },
+          {
+            "t": "river",
+            "s": 1,
+            "m": 1
+          },
+          {
+            "t": "gauge",
+            "s": 1,
+            "m": 2
+          },
+          {
+            "t": "records",
+            "s": 1,
+            "m": 3
+          },
+          {
+            "t": "the",
+            "s": 1,
+            "m": 4
+          },
+          {
+            "t": "height",
+            "s": 1,
+            "m": 5
+          },
+          {
+            "t": "of",
+            "s": 1,
+            "m": 6
+          },
+          {
+            "t": "the",
+            "s": 1,
+            "m": 7
+          },
+          {
+            "t": "water",
+            "s": 1,
+            "m": 8
+          },
+          {
+            "t": "every",
+            "s": 1,
+            "m": 9
+          },
+          {
+            "t": "morning",
+            "m": 10
+          },
+          {
+            "t": ".",
+            "s": 1,
+            "m": 11
+          }
+        ],
+        "tn": 11,
+        "topic": [
+          {
+            "t": "A",
+            "s": 1,
+            "k": 0
+          },
+          {
+            "t": "river",
+            "s": 1,
+            "k": 1
+          },
+          {
+            "t": "gauge",
+            "s": 1,
+            "k": 2
+          }
+        ],
+        "model": "local"
+      }
+    },
+    "p-a58ec398": {
+      "id": "p-a58ec398",
+      "role": "para",
+      "toks": [
+        {
+          "t": "Water",
+          "s": 1
+        },
+        {
+          "t": "speed",
+          "s": 1
+        },
+        {
+          "t": "is",
+          "s": 1
+        },
+        {
+          "t": "written",
+          "s": 1
+        },
+        {
+          "t": "as",
+          "s": 1
+        },
+        {
+          "a": "a0"
+        },
+        {
+          "t": ".",
+          "s": 1
+        },
+        {
+          "t": "The",
+          "s": 1
+        },
+        {
+          "t": "cross-sectional",
+          "s": 1
+        },
+        {
+          "t": "area",
+          "s": 1
+        },
+        {
+          "t": "is",
+          "s": 1
+        },
+        {
+          "t": "written",
+          "s": 1
+        },
+        {
+          "t": "as",
+          "s": 1
+        },
+        {
+          "a": "a1"
+        },
+        {
+          "t": ".",
+          "s": 1
+        },
+        {
+          "t": "Multiplying",
+          "s": 1
+        },
+        {
+          "t": "the",
+          "s": 1
+        },
+        {
+          "t": "two",
+          "s": 1
+        },
+        {
+          "t": "gives",
+          "s": 1
+        },
+        {
+          "t": "the",
+          "s": 1
+        },
+        {
+          "t": "estimated",
+          "s": 1
+        },
+        {
+          "t": "flow"
+        },
+        {
+          "t": ":"
+        }
+      ],
+      "sents": [
+        [
+          0,
+          7
+        ],
+        [
+          7,
+          15
+        ],
+        [
+          15,
+          23
+        ]
+      ],
+      "chunk": "sec-estimating-flow",
+      "lad": {
+        "role": "context",
+        "ev": [
+          0
+        ],
+        "brief": [
+          {
+            "t": "Water",
+            "s": 1,
+            "m": 0
+          },
+          {
+            "t": "speed",
+            "s": 1,
+            "m": 1
+          },
+          {
+            "t": "is",
+            "s": 1,
+            "m": 2
+          },
+          {
+            "t": "written",
+            "s": 1,
+            "m": 3
+          },
+          {
+            "t": "as",
+            "s": 1,
+            "m": 4
+          },
+          {
+            "a": "a0",
+            "m": 5
+          },
+          {
+            "t": ".",
+            "s": 1,
+            "m": 6
+          }
+        ],
+        "tn": 6,
+        "topic": [
+          {
+            "t": "Water",
+            "s": 1,
+            "k": 0
+          },
+          {
+            "t": "speed",
+            "s": 1,
+            "k": 1
+          },
+          {
+            "t": "is",
+            "s": 1,
+            "k": 2
+          }
+        ],
+        "model": "local"
+      }
+    },
+    "p-d970ef14": {
+      "id": "p-d970ef14",
+      "role": "para",
+      "toks": [
+        {
+          "t": "The",
+          "s": 1
+        },
+        {
+          "t": "gauge",
+          "s": 1
+        },
+        {
+          "t": "rises",
+          "s": 1
+        },
+        {
+          "t": "as",
+          "s": 1
+        },
+        {
+          "t": "snow",
+          "s": 1
+        },
+        {
+          "t": "melts"
+        },
+        {
+          "t": ".",
+          "s": 1
+        },
+        {
+          "t": "The",
+          "s": 1
+        },
+        {
+          "t": "spring",
+          "s": 1
+        },
+        {
+          "t": "estimate",
+          "s": 1
+        },
+        {
+          "t": "is",
+          "s": 1
+        },
+        {
+          "t": "twelve",
+          "s": 1
+        },
+        {
+          "t": "cubic",
+          "s": 1
+        },
+        {
+          "t": "metres",
+          "s": 1
+        },
+        {
+          "t": "per",
+          "s": 1
+        },
+        {
+          "t": "second"
+        },
+        {
+          "t": "."
+        },
+        {
+          "a": "a2"
+        }
+      ],
+      "sents": [
+        [
+          0,
+          7
+        ],
+        [
+          7,
+          18
+        ]
+      ],
+      "chunk": "sec-estimating-flow",
+      "lad": {
+        "role": "context",
+        "ev": [
+          0
+        ],
+        "brief": [
+          {
+            "t": "The",
+            "s": 1,
+            "m": 0
+          },
+          {
+            "t": "gauge",
+            "s": 1,
+            "m": 1
+          },
+          {
+            "t": "rises",
+            "s": 1,
+            "m": 2
+          },
+          {
+            "t": "as",
+            "s": 1,
+            "m": 3
+          },
+          {
+            "t": "snow",
+            "s": 1,
+            "m": 4
+          },
+          {
+            "t": "melts",
+            "m": 5
+          },
+          {
+            "t": ".",
+            "s": 1,
+            "m": 6
+          }
+        ],
+        "tn": 6,
+        "topic": [
+          {
+            "t": "The",
+            "s": 1,
+            "k": 0
+          },
+          {
+            "t": "gauge",
+            "s": 1,
+            "k": 1
+          },
+          {
+            "t": "rises",
+            "s": 1,
+            "k": 2
+          }
+        ],
+        "model": "local"
+      }
+    }
+  },
+  "chunks": [
+    {
+      "id": "sec-the-gauge",
+      "num": "",
+      "title": "The gauge",
+      "html": "The gauge",
+      "level": 2,
+      "app": false,
+      "units": [
+        "p-dec59901"
+      ]
+    },
+    {
+      "id": "sec-estimating-flow",
+      "num": "",
+      "title": "Estimating flow",
+      "html": "Estimating flow",
+      "level": 2,
+      "app": false,
+      "units": [
+        "p-a58ec398",
+        "p-d970ef14"
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "k": "h",
+      "chunk": "sec-the-gauge"
+    },
+    {
+      "k": "u",
+      "u": "p-dec59901",
+      "chunk": "sec-the-gauge"
+    },
+    {
+      "k": "h",
+      "chunk": "sec-estimating-flow"
+    },
+    {
+      "k": "u",
+      "u": "p-a58ec398",
+      "chunk": "sec-estimating-flow"
+    },
+    {
+      "k": "eq",
+      "id": "eq4",
+      "html": "<table class=\"ltx_equation ltx_eqn_table\"><tbody><tr class=\"ltx_equation ltx_eqn_row\"><td class=\"ltx_eqn_cell ltx_eqn_center_padleft\"></td><td class=\"ltx_eqn_cell ltx_align_center\"><math alttext=\"Q = A v\" class=\"pf-tex\" display=\"block\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>Q</mi><mo>=</mo><mi>A</mi><mi>v</mi></mrow></math></td><td class=\"ltx_eqn_cell ltx_eqn_center_padright\"></td><td class=\"ltx_eqn_cell ltx_eqn_eqno\"><span class=\"ltx_tag ltx_tag_equation\">(1)</span></td></tr></tbody></table>",
+      "chunk": "sec-estimating-flow"
+    },
+    {
+      "k": "fig",
+      "id": "fig5",
+      "kind": "table",
+      "label": "",
+      "html": "<table class=\"ltx_tabular ltx_centering pf-grid\">\n<thead>\n<tr>\n<th class=\"ltx_td ltx_th ltx_border_b ltx_border_tt ltx_align_left\">Season</th>\n<th class=\"ltx_td ltx_th ltx_border_b ltx_border_tt ltx_align_right\">Area (m²)</th>\n<th class=\"ltx_td ltx_th ltx_border_b ltx_border_tt ltx_align_right\">Speed (m/s)</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td class=\"ltx_td ltx_align_left\">Winter</td>\n<td class=\"ltx_td ltx_align_right\">4</td>\n<td class=\"ltx_td ltx_align_right\">0.5</td>\n</tr>\n<tr>\n<td class=\"ltx_td ltx_border_bb ltx_align_left\">Spring</td>\n<td class=\"ltx_td ltx_border_bb ltx_align_right\">8</td>\n<td class=\"ltx_td ltx_border_bb ltx_align_right\">1.5</td>\n</tr>\n</tbody>\n</table>",
+      "cap": null,
+      "chunk": "sec-estimating-flow"
+    },
+    {
+      "k": "raw",
+      "html": "<pre class=\"pf-mermaid\">graph LR\n  A[Mountain snow] --&gt; B[Snowmelt]\n  B --&gt; C[River gauge]</pre>",
+      "chunk": "sec-estimating-flow"
+    },
+    {
+      "k": "u",
+      "u": "p-d970ef14",
+      "chunk": "sec-estimating-flow"
+    }
+  ],
+  "bib": "",
+  "images": [],
+  "edges": [],
+  "alias": {},
+  "notes": [
+    {
+      "id": "n-example-gauge",
+      "kind": "note",
+      "created": "2026-12-02T00:00:00Z",
+      "updated": "2026-12-02T00:00:00Z",
+      "anchor": {
+        "unit": "p-dec59901",
+        "section": "sec-the-gauge",
+        "lang": "en",
+        "level": 4,
+        "tokens": [
+          0,
+          2
+        ],
+        "sents": [
+          0
+        ],
+        "quote": {
+          "exact": "A river gauge",
+          "prefix": "",
+          "suffix": " records the height of the water every m"
+        }
+      },
+      "text": "Start here to see how the readings were taken.",
+      "thread": []
+    }
+  ]
+}
