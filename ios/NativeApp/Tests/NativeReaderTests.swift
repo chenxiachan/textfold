@@ -469,38 +469,32 @@ final class NativeReaderTests: XCTestCase {
     }
 
     func testPinchBlendsAdjacentLevelsAndCanReverseFromTheSameStart() {
-        func pinch(_ steps: Double) -> NativeReadingPinch {
-            NativeReadingPinch(from: .key, magnification: exp(steps / 2))
+        for start in ReadingLevel.allCases {
+            for scale in [0.01, 0.5, 0.65, 0.8, 1, 1.25, 1.55, 2, 100] {
+                let pinch = NativeReadingPinch(from: start, magnification: scale)
+                XCTAssertLessThanOrEqual(abs(pinch.lower.rawValue - start.rawValue), 1)
+                XCTAssertLessThanOrEqual(abs(pinch.upper.rawValue - start.rawValue), 1)
+            }
         }
-
-        let opening = pinch(1.25)
-        XCTAssertEqual(opening.lower, .brief)
-        XCTAssertEqual(opening.upper, .full)
-        XCTAssertEqual(opening.fraction, 0.25, accuracy: 0.000001)
+        let opening = NativeReadingPinch(from: .key, magnification: 1.55)
+        let reversing = NativeReadingPinch(from: .key, magnification: 1 / 1.55)
         XCTAssertEqual(opening.nearest, .brief)
-
-        let reversing = pinch(-0.75)
-        XCTAssertEqual(reversing.lower, .takeaway)
-        XCTAssertEqual(reversing.upper, .key)
-        XCTAssertEqual(reversing.fraction, 0.25, accuracy: 0.000001)
         XCTAssertEqual(reversing.nearest, .takeaway)
-        XCTAssertEqual(pinch(-0.25).nearest, .key)
-        XCTAssertEqual(pinch(1.75).nearest, .full)
-        XCTAssertEqual(pinch(0).fraction, 0)
+        XCTAssertEqual(opening.fraction, 1 - reversing.fraction, accuracy: 0.000001)
     }
 
     func testTwoFingerDriftAndDirectionReversalAtTopicBoundary() {
         for start in ReadingLevel.allCases {
-            for scale in [0.98, 1.0, 1.02] {
+            for scale in [0.92, 0.98, 1.0, 1.02, 1.09] {
                 let pinch = NativeReadingPinch(from: start, magnification: scale)
                 XCTAssertEqual(pinch.lower, start)
                 XCTAssertEqual(pinch.upper, start)
             }
         }
-        let inward = NativeReadingPinch(from: .takeaway, magnification: 0.70)
+        let inward = NativeReadingPinch(from: .takeaway, magnification: 0.65)
         XCTAssertEqual(inward.passageLevel, .takeaway)
         XCTAssertEqual(inward.nearest, .topic)
-        let reversed = NativeReadingPinch(from: .takeaway, magnification: 1.35)
+        let reversed = NativeReadingPinch(from: .takeaway, magnification: 1.55)
         XCTAssertEqual(reversed.nearest, .key)
         XCTAssertEqual(NativeReadingPinch(from: .topic, magnification: 0.5).nearest, .topic)
     }
@@ -511,7 +505,7 @@ final class NativeReaderTests: XCTestCase {
         XCTAssertEqual(opening.upper, .key)
         XCTAssertGreaterThan(opening.fraction, 0)
         XCTAssertEqual(opening.nearest, .takeaway)
-        XCTAssertEqual(NativeReadingPinch(from: .takeaway, magnification: 1.35).nearest, .key)
+        XCTAssertEqual(NativeReadingPinch(from: .takeaway, magnification: 1.35).nearest, .takeaway)
     }
 
     func testPinchFollowsTheSecondPassageThroughPrecedingReflow() throws {
@@ -637,13 +631,13 @@ final class NativeReaderTests: XCTestCase {
 
     func testPinchPreviewClampsAndIgnoresInvalidMagnification() {
         let minimum = NativeReadingPinch(from: .key, magnification: 0.001)
-        XCTAssertEqual(minimum.lower, .topic)
-        XCTAssertEqual(minimum.upper, .topic)
-        XCTAssertEqual(minimum.nearest, .topic)
+        XCTAssertEqual(minimum.lower, .takeaway)
+        XCTAssertEqual(minimum.upper, .takeaway)
+        XCTAssertEqual(minimum.nearest, .takeaway)
         let maximum = NativeReadingPinch(from: .key, magnification: 100)
-        XCTAssertEqual(maximum.lower, .full)
-        XCTAssertEqual(maximum.upper, .full)
-        XCTAssertEqual(maximum.nearest, .full)
+        XCTAssertEqual(maximum.lower, .brief)
+        XCTAssertEqual(maximum.upper, .brief)
+        XCTAssertEqual(maximum.nearest, .brief)
 
         for magnification in [0, -1, .infinity, .nan] {
             let invalid = NativeReadingPinch(from: .key, magnification: magnification)

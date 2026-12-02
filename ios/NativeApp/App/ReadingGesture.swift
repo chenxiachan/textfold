@@ -200,12 +200,13 @@ struct NativeReadingPinch {
 
     init(from start: ReadingLevel, magnification: Double) {
         self.start = start
-        let offset = magnification.isFinite && magnification > 0 ? log(magnification) * 2 : 0
-        // Two fingers moving together can register a small change in separation.
-        // Ease out of that neutral band, then follow the original scale exactly.
-        let magnitude = abs(offset)
-        let gain = min(1, max(0, (magnitude - 0.06) / 0.14))
-        depth = Self.clamp(Double(start.rawValue) + offset * gain)
+        let offset = magnification.isFinite && magnification > 0 ? log(magnification) : 0
+        // Measure from touch-down so reversing the same gesture retraces its preview.
+        // The first 10% of spread is neutral. Doubling the span completes one step.
+        let neutral = log(1.1)
+        let travel = min(1, max(0, (abs(offset) - neutral) / (log(2.0) - neutral)))
+        let progress = travel * travel * (3 - 2 * travel)
+        depth = Self.clamp(Double(start.rawValue) + (offset < 0 ? -progress : progress))
         nearest = ReadingLevel(rawValue: Int((depth - Double(start.rawValue)).rounded()) + start.rawValue) ?? start
     }
 
