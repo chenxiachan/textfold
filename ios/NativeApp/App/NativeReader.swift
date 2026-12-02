@@ -74,6 +74,7 @@ struct NativeReader: View {
     @State private var error: String?
     @State private var exporting = false
     @State private var exported: NativeExportFile?
+    @Environment(\.layoutDirection) private var layoutDirection
     @Namespace private var topicGeometry
     @AppStorage("native.topicMap") private var topicMap = false
     @State private var collapsedTopicSections: Set<NativeTopics.ID> = []
@@ -240,7 +241,7 @@ struct NativeReader: View {
                     retainPinchAnchor = true
                     focalScroll.begin(at: value.startLocation, fallback: reading.unitID, topic: showsTopic)
                 }
-                if !showsTopic || !gesture.isActive { gesture.update(preview) }
+                gesture.update(preview)
             }
             .onEnded { value in
                 let destination = NativeReadingPinch(from: reading.level, magnification: value.magnification)
@@ -273,9 +274,10 @@ struct NativeReader: View {
                 }
             }
         }
-        if let destination, !reduceMotion, last.lower != .topic, last.lower != last.upper {
+        if !reduceMotion, last.lower != last.upper {
+            let target = destination ?? reading.level
             startMotion(from: last.lower, to: last.upper, initial: last.fraction,
-                        final: destination == last.upper ? 1 : 0, duration: 0.18)
+                        final: target == last.upper ? 1 : 0, duration: 0.50)
         }
         gesture.end()
         focalScroll.isPinching = false
@@ -368,12 +370,13 @@ struct NativeReader: View {
     private func unitRow(_ unit: NativeDocument.Unit, block: TextFoldNativeDocument.Block? = nil) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             ReadingPinchContent(gesture: gesture) { pinch in
-                if let pinch, !reduceMotion, pinch.lower != .topic, pinch.lower != pinch.upper {
-                    movingPassage(unit, block: block, from: pinch.lower, to: pinch.upper, progress: pinch.fraction)
-                } else if let motion = levelMotion, !reduceMotion {
-                    TimelineView(.animation) { clock in
-                        movingPassage(unit, block: block, from: motion.from, to: motion.to,
-                                      progress: motion.progress(at: clock.date))
+                let from = pinch?.lower ?? levelMotion?.from
+                let to = pinch?.upper ?? levelMotion?.to
+                if !reduceMotion, let from, let to, from != to, from != .topic, to != .topic {
+                    // Keep the same text layout mounted when the clock takes over from the fingers.
+                    TimelineView(.animation(paused: pinch != nil)) { clock in
+                        movingPassage(unit, block: block, from: from, to: to,
+                                      progress: pinch?.fraction ?? levelMotion?.progress(at: clock.date) ?? 0)
                     }
                 } else {
                     unitText(unit, block: block, level: reduceMotion ? reading.level : pinch?.passageLevel ?? reading.level)
@@ -578,29 +581,51 @@ struct NativeReader: View {
     private var controls: some View {
         VStack(spacing: 0) {
             Divider()
-            if reading.level == .topic {
-                Picker("Topic view", selection: $topicMap) {
-                    Label("Cards", systemImage: "rectangle.grid.1x2").tag(false)
-                    Label("Map", systemImage: "point.3.connected.trianglepath.dotted").tag(true)
+            VStack(spacing: 0) {
+                if reading.level == .topic {
+                    Picker("Topic view", selection: $topicMap) {
+                        Label("Cards", systemImage: "rectangle.grid.1x2").tag(false)
+                        Label("Map", systemImage: "point.3.connected.trianglepath.dotted").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 320)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 320)
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
             }
+            .clipped()
+            .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: showsTopic)
             HStack(spacing: 6) {
                 ForEach(ReadingLevel.allCases) { level in
                     Button { setLevel(level) } label: {
                         Text(level.label)
-                            .font(.caption.weight(reading.level == level ? .semibold : .regular))
+                            .font(.caption.weight(.medium))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    .background(reading.level == level ? Color.accentColor.opacity(0.17) : .clear, in: Capsule())
                     .accessibilityAddTraits(reading.level == level ? .isSelected : [])
                 }
+            }
+            .background {
+                ReadingPinchContent(gesture: gesture) { pinch in
+                    TimelineView(.animation(paused: levelMotion == nil || reduceMotion)) { clock in
+                        let selected = Double(reading.level.rawValue)
+                        let depth = reduceMotion ? selected : pinch?.depth ?? levelMotion?.levelPosition(at: clock.date) ?? selected
+                        GeometryReader { geometry in
+                            let count = CGFloat(ReadingLevel.allCases.count)
+                            let width = max(0, (geometry.size.width - (count - 1) * 6) / count)
+                            let index = layoutDirection == .rightToLeft ? count - 1 - depth : depth
+                            Capsule().fill(Color.accentColor.opacity(0.17))
+                                .frame(width: width)
+                                .position(x: width / 2 + index * (width + 6), y: geometry.size.height / 2)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
             .padding(.horizontal, 12)
         }
@@ -848,6 +873,7 @@ struct NativeReader: View {
             }
             focalScroll.holdSelected(reading.unitID)
         } else {
+            if !reduceMotion { startMotion(from: previous, to: level, initial: 0, final: 1, duration: 0.36) }
             focalScroll.anchor = nil
             if let id = reading.unitID { position.scrollTo(id: id, anchor: .top) }
         }
@@ -867,7 +893,6 @@ struct NativeReader: View {
     }
 
     private func stopMotion() {
-        motionText.clear()
         motionCompletion?.cancel()
         motionCompletion = nil
         levelMotion = nil

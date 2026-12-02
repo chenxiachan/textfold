@@ -54,6 +54,21 @@ final class NativeReaderTests: XCTestCase {
         XCTAssertEqual(reverse.progress(at: halfway.addingTimeInterval(1)), 0)
     }
 
+    func testLevelIndicatorSettlesFromTheLastPinchPosition() {
+        let pinch = NativeReadingPinch(from: .brief, magnification: 0.69)
+        for target in [0.0, 1.0] {
+            let settle = NativeLevelMotion(from: pinch.lower, to: pinch.upper, initial: pinch.fraction,
+                                           final: target, duration: 0.32)
+            let start = settle.levelPosition(at: settle.start)
+            let mid = settle.levelPosition(at: settle.start.addingTimeInterval(0.16))
+            let end = settle.levelPosition(at: settle.start.addingTimeInterval(0.33))
+            XCTAssertEqual(start, pinch.depth, accuracy: 0.0001)
+            XCTAssertEqual(end, Double(pinch.lower.rawValue) + target, accuracy: 0.0001)
+            XCTAssertGreaterThan(mid, min(start, end))
+            XCTAssertLessThan(mid, max(start, end))
+        }
+    }
+
     func testCondensedPassageBadgesShareTopicRoles() {
         for level in [ReadingLevel.takeaway, .key, .brief] {
             XCTAssertEqual(NativePassageRole.badge("result", level: level), NativePassageRole("result"))

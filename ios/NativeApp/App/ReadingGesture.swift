@@ -162,6 +162,10 @@ struct NativeLevelMotion {
     let duration: Double
     var start = Date()
 
+    func levelPosition(at date: Date) -> Double {
+        Double(from.rawValue) + Double(to.rawValue - from.rawValue) * progress(at: date)
+    }
+
     func progress(at date: Date) -> Double {
         let t = min(1, max(0, date.timeIntervalSince(start) / duration))
         return initial + (final - initial) * t * t * (3 - 2 * t)
@@ -196,7 +200,7 @@ struct ReadingPinchContent<Content: View>: View {
 struct NativeReadingPinch {
     private let start: ReadingLevel
     let nearest: ReadingLevel
-    private let depth: Double
+    let depth: Double
 
     init(from start: ReadingLevel, magnification: Double) {
         self.start = start
