@@ -13,6 +13,7 @@
   const shadow = (el) => {   // (an extension may open a closed one; a page's own script sees the open ones)
     try {
       if (typeof chrome !== 'undefined' && chrome.dom && chrome.dom.openOrClosedShadowRoot) return chrome.dom.openOrClosedShadowRoot(el);
+      if (el.openOrClosedShadowRoot !== undefined) return el.openOrClosedShadowRoot;   // (Firefox's: a property an extension's script sees)
     } catch (e) { /* not an extension's script */ }
     return el.shadowRoot;
   };

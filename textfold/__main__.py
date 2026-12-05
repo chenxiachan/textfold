@@ -182,9 +182,9 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "capture":
         ap = argparse.ArgumentParser(prog="python3 -m textfold capture", description="The browser's button (extension/) and TextFold on this computer.")
         ap.add_argument("what", choices=["install"])
-        ap.add_argument("--extension", action="append", default=[], help="another extension's id (chrome://extensions), once or more: "
-                        "the store's is let in always")
-        ap.add_argument("--browser", action="append", choices=["chrome", "chromium", "edge", "brave"], help="only these (default: each)")
+        ap.add_argument("--extension", action="append", default=[], help="another extension's id (chrome://extensions; Firefox's, "
+                        "as its manifest gives it), once or more: TextFold's own are let in always")
+        ap.add_argument("--browser", action="append", choices=["chrome", "chromium", "edge", "brave", "firefox"], help="only these (default: each)")
         ap.add_argument("--app", action="store_true", help=argparse.SUPPRESS)   # (the desktop app's, each time it starts: desktop/main.js)
         a = ap.parse_args(sys.argv[2:])
         from . import capture

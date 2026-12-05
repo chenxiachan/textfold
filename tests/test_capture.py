@@ -1,6 +1,6 @@
 """A page sent from the reader's own browser (extension/, capture.py): native messaging's frames, a snapshot checked and
 kept as a web page of the library (its HTML beside it, never over a page already there), the host's loop, and its
-manifest, which lets only the extensions named reach it.
+manifest, which lets only the extensions named reach it; Firefox's manifest and zip beside Chrome's (Firefox support).
 
 Run from the repo root:
     python3 -m unittest discover tests
@@ -321,6 +321,53 @@ class Install(unittest.TestCase):
         self.assertEqual(named, [(rf"Software\Google\Chrome\NativeMessagingHosts\{capture.HOST}", str(f)),
                                  (rf"Software\Microsoft\Edge\NativeMessagingHosts\{capture.HOST}", str(f))])
 
+    def test_firefox_s_manifest_lets_extensions_in_by_their_id(self):
+        """Firefox support: Firefox refuses a manifest with Chrome's allowed_origins, and Chrome's stay as they were."""
+        mine = "me@example.org"
+        dirs = {"chrome": self.tmp / "c", "firefox": self.tmp / "f"}
+        with mock.patch.object(capture, "STORE", ("a" * 32,)):
+            capture.install([self.EXT, mine], dirs=dirs, home=self.tmp / "home")
+        chrome, firefox = (json.loads((d / f"{capture.HOST}.json").read_text()) for d in dirs.values())
+        self.assertEqual(sorted(firefox), ["allowed_extensions", "description", "name", "path", "type"])
+        self.assertEqual(firefox["allowed_extensions"], [capture.GECKO[0], mine])
+        self.assertEqual(sorted(chrome), ["allowed_origins", "description", "name", "path", "type"])
+        self.assertEqual(chrome["allowed_origins"], [f"chrome-extension://{e}/" for e in ("a" * 32, self.EXT)])
+
+    def test_those_let_in_before_are_shared_within_a_make(self):
+        """Firefox support leaves this as it was for Chrome and its kin: an id one of their manifests let in is let in by
+        each of theirs; Firefox's, in Firefox's alone."""
+        mine = "me@example.org"
+        dirs = {"chrome": self.tmp / "c", "edge": self.tmp / "e", "firefox": self.tmp / "f"}
+        capture.install([self.EXT], ["edge"], dirs=dirs, home=self.tmp / "home")
+        capture.install([mine], ["firefox"], dirs=dirs, home=self.tmp / "home")
+        capture.install(dirs=dirs, home=self.tmp / "home")   # (as the app does: none named)
+        said = {b: json.loads((d / f"{capture.HOST}.json").read_text()) for b, d in dirs.items()}
+        for b in ("chrome", "edge"):
+            self.assertEqual(said[b]["allowed_origins"], [f"chrome-extension://{self.EXT}/"], b)
+        self.assertEqual(said["firefox"]["allowed_extensions"], [capture.GECKO[0], mine])
+
+    def test_where_firefox_looks_on_macos_and_linux(self):
+        """Firefox support: the folders Mozilla names for a user's native messaging hosts."""
+        places = {"linux": ".mozilla/native-messaging-hosts", "darwin": "Library/Application Support/Mozilla/NativeMessagingHosts"}
+        for system, folder in places.items():
+            user = self.tmp / system
+            with mock.patch.object(capture.sys, "platform", system), mock.patch.object(Path, "home", return_value=user):
+                out = capture.install(browsers=["firefox"], home=self.tmp / "home")
+            self.assertEqual(out, [user / folder / "app.textfold.capture.json"], system)
+
+    def test_on_windows_firefox_s_manifest_is_its_own_file_named_in_mozilla_s_key(self):
+        """Firefox support: one file cannot serve both, since Firefox refuses Chrome's key in it."""
+        named = {}
+        with mock.patch.object(capture, "_name_in_registry", lambda key, value: named.update({key: value})), \
+                mock.patch.object(capture, "STORE", ("a" * 32,)):
+            capture.install(home=self.tmp / "home", keys=capture.KEYS)
+        theirs = self.tmp / "home" / "app.textfold.capture.firefox.json"
+        self.assertEqual(named.pop(r"Software\Mozilla\NativeMessagingHosts\app.textfold.capture"), str(theirs))
+        self.assertEqual(set(named.values()), {str(self.tmp / "home" / "app.textfold.capture.json")})
+        self.assertEqual(len(named), 4)   # (Chrome's, Chromium's, Edge's, Brave's)
+        self.assertIn("allowed_extensions", json.loads(theirs.read_text()))
+        self.assertNotIn("allowed_extensions", json.loads(Path(next(iter(named.values()))).read_text()))
+
     def test_a_batch_file_names_the_reader_s_folders_by_their_variables(self):
         with mock.patch.dict(os.environ, {"LOCALAPPDATA": "C:\\Users\\张三\\AppData\\Local", "USERPROFILE": "C:\\Users\\张三"}):
             self.assertEqual(capture._batch("C:\\Users\\张三\\AppData\\Local\\Programs\\TextFold\\python.exe"),
@@ -360,13 +407,46 @@ class StoreId(unittest.TestCase):
         self.assertEqual("".join(chr(ord("a") + int(c, 16)) for c in digest), capture.STORE[0])
 
 
+    def test_the_manifest_s_gecko_id_is_the_one_let_in(self):
+        """Firefox support: Firefox knows the extension by this id, and TextFold's manifest for it must let it in."""
+        m = json.loads((store.ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(capture.GECKO, (m["browser_specific_settings"]["gecko"]["id"],))
+
+
+def packer():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("pack_extension", store.ROOT / "tools" / "pack_extension.py")
+    pack = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pack)
+    return pack
+
+
 class Pack(unittest.TestCase):
-    def test_the_store_s_zip(self):
-        import importlib.util
+    def test_each_store_s_zip_has_only_what_its_browser_reads(self):
+        """Firefox support: the folder's one manifest serves both; the Chrome Web Store's zip gains nothing of Firefox's,
+        and Firefox Add-ons' has no service worker."""
         import zipfile
-        spec = importlib.util.spec_from_file_location("pack_extension", store.ROOT / "tools" / "pack_extension.py")
-        pack = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(pack)
+        pack = packer()
+        with tempfile.TemporaryDirectory() as tmp:
+            read = {}
+            for browser in ("chrome", "firefox"):
+                out, _ = pack.pack(tmp, browser)
+                with zipfile.ZipFile(out) as z:
+                    read[browser] = (out.name, json.loads(z.read("manifest.json")), set(z.namelist()))
+        (_, chrome, _), (name, firefox, names) = read["chrome"], read["firefox"]
+        self.assertEqual(chrome["background"], {"service_worker": "background.js"})
+        self.assertNotIn("browser_specific_settings", chrome)
+        self.assertEqual(name, f"textfold-extension-firefox-{firefox['version']}.zip")
+        self.assertEqual(firefox["background"], {"scripts": ["connect.js", "background.js"]})
+        self.assertNotIn("minimum_chrome_version", firefox)
+        self.assertNotIn("key", firefox)
+        self.assertEqual(firefox["browser_specific_settings"]["gecko"]["data_collection_permissions"],
+                         {"required": ["websiteContent", "browsingActivity"]})
+        self.assertLessEqual({"connect.js", "background.js", "manifest.json"}, names)
+
+    def test_the_store_s_zip(self):
+        import zipfile
+        pack = packer()
         with tempfile.TemporaryDirectory() as tmp:
             out, n = pack.pack(tmp)
             with zipfile.ZipFile(out) as z:

@@ -4,7 +4,8 @@ A button that sends the page you are reading to TextFold on this computer, as yo
 you pay for, drawn by the page's scripts, with what it keeps in shadow roots and frames. Its article is read in the
 browser the way reading views read a page (Defuddle, Obsidian's Web Clipper's, and Readability, Firefox's: in
 vendor/), and TextFold folds it. Status: in TextFold 0.10.40, and in the Chrome Web Store
-(https://chromewebstore.google.com/detail/textfold/lkfemlafmabkdjedldmjebdpccdaeglf; docs/web-capture.md).
+(https://chromewebstore.google.com/detail/textfold/lkfemlafmabkdjedldmjebdpccdaeglf; docs/web-capture.md). The same
+folder runs in Firefox 140 or later (and Zen, built on it); it is not yet on Firefox Add-ons.
 
 ## Use it (Chrome, Edge, Brave)
 
@@ -22,6 +23,13 @@ vendor/), and TextFold folds it. Status: in TextFold 0.10.40, and in the Chrome 
 
 Its words are in the browser's language when TextFold's own interface has it (`_locales`), else in English.
 
+## Use it (Firefox, Zen)
+
+Not yet on Firefox Add-ons, and both browsers keep only a signed add-on installed, so from this folder it stays until
+the browser is closed: open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick this
+folder's `manifest.json`. TextFold registers with Firefox as it does with the others (a TextFold that has Firefox
+support: step 1 above), and the button and the setup page work the same.
+
 ## A copy of your own
 
 The store's extension (lkfemlafmabkdjedldmjebdpccdaeglf) is let in by every install. A copy of this folder loaded
@@ -32,8 +40,13 @@ copy without the key has an id of its own (its card in `chrome://extensions`), l
 python3 -m textfold capture install --extension <id>
 ```
 
+In Firefox the extension's id is the one its manifest gives (`browser_specific_settings.gecko.id`), the same however
+it is installed, and every install lets it in; a copy given another id is let in the same way, by that id.
+
 An install keeps the extensions a manifest written before let in. `python3 tools/pack_extension.py` makes the zip the
-stores take (dist/textfold-extension-<version>.zip): this folder without README.md and without the key.
+Chrome Web Store and Edge's Add-ons take (dist/textfold-extension-<version>.zip), and with `--firefox` the one Firefox
+Add-ons takes (dist/textfold-extension-firefox-<version>.zip): this folder without README.md and without the key, each
+with the manifest's parts its browser reads.
 
 ## What it asks for
 

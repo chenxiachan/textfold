@@ -7,14 +7,17 @@ const path = require('node:path');
 // The browser's button (extension/background.js): the page and its frames sent as one, each frame's page put where its
 // iframe is, by its address; a frame it could not read keeps its place empty; the readings of reader.js sent with it,
 // made in the top frame only, and the page sent without them when they fail; when TextFold cannot be reached, or is
-// older than the extension, a page that says what to do. And what the manifest asks for, in each language.
+// older than the extension, a page that says what to do. And what the manifest asks for, in each language. And that the
+// same files run in Firefox, where they differ from Chrome (Firefox support: its background, errors, closed shadow roots
+// and Readability).
 const dir = path.join(__dirname, '..', 'extension');
 
 const plain = (x) => JSON.parse(JSON.stringify(x));   // (from the extension's own context)
 const READING = { defuddle: { html: '<p>Top</p>', title: 'A', words: 120 }, notes: 0, errors: [] };
 
-// native: what TextFold's host does with a message (by default, keeps it)
-function background(readerFails, native) {
+// native: what TextFold's host does with a message (by default, keeps it); scripts: the background loaded as Firefox
+// loads it, the manifest's scripts one after another, with no importScripts
+function background(readerFails, native, scriptsOnly) {
   const sent = [], badges = [], scripts = [], tabs = [], titles = [], installed = [];
   const chrome = {
     action: { onClicked: { addListener() {} }, setBadgeText: (b) => badges.push(b.text), setBadgeBackgroundColor() {}, setTitle: (t) => titles.push(t.title) },
@@ -39,8 +42,13 @@ function background(readerFails, native) {
     tabs: { create: (t) => tabs.push(t) },
   };
   const context = vm.createContext({ chrome, self: {}, console });
-  context.importScripts = (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), context));
-  vm.runInContext(fs.readFileSync(path.join(dir, 'background.js'), 'utf8'), context);
+  const load = (f) => vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), context);
+  if (scriptsOnly) {
+    JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).background.scripts.forEach(load);
+  } else {
+    context.importScripts = (...files) => files.forEach(load);
+    load('background.js');
+  }
   return { capture: context.self.capture, mathSources: context.self.mathSources, reach: context.self.reach, sent, badges, scripts, tabs, titles, installed };
 }
 
@@ -114,6 +122,46 @@ test('a TextFold not there, not letting the extension in, or gone: a page says w
     assert.deepEqual(b.badges, ['…', '!']);
     assert.equal(b.titles.at(-1), 'TextFold: err_setup');
   }
+});
+
+test("Firefox support: its words for a TextFold it cannot reach lead to the same pages", async () => {
+  // as Firefox 161 said them: no manifest for the host (or one that does not let the extension in); a program gone or exiting
+  const said = [['missing', 'No such native application app.textfold.capture'], ['exited', 'An unexpected error occurred']];
+  for (const [why, message] of said) {
+    const b = background(false, () => { throw new Error(message); });
+    assert.deepEqual(plain(await b.capture({ id: 3, index: 4 })), { ok: false, error: why });
+    assert.deepEqual(plain(b.tabs), [{ url: `chrome-extension://abc/setup.html#${why}`, index: 5 }]);
+  }
+});
+
+test("Firefox support: the background runs from the manifest's scripts, with no importScripts", async () => {
+  const b = background(false, undefined, true);
+  assert.equal((await b.capture({ id: 3, index: 0 })).ok, true);
+  assert.equal(b.sent[0][0], 'app.textfold.capture');
+});
+
+// a page element as snapshot.js reads one: its name, attributes, children and shadow root
+const el = (localName, childNodes = [], more = {}) => ({ nodeType: 1, localName, attributes: [], childNodes, shadowRoot: null, ...more });
+const text = (data) => ({ nodeType: 3, data });
+
+test("Firefox support: a closed shadow root, a property of its element there, is in the snapshot", () => {
+  const closed = el('closed-box', [], { openOrClosedShadowRoot: { childNodes: [el('p', [text('Closed shadow.')])] } });
+  const body = el('body', [closed]);
+  const page = { documentElement: el('html'), head: el('head'), body, title: 'Shadows' };
+  const got = vm.runInNewContext(fs.readFileSync(path.join(dir, 'snapshot.js'), 'utf8'),
+    { document: page, location: { href: 'https://a.example/s' }, getComputedStyle: () => ({ opacity: '1' }) });
+  assert.match(got.html, /<closed-box data-tf-shadow="1"><p>Closed shadow\.<\/p><\/closed-box>/);
+});
+
+test("Firefox support: Readability is found where Firefox keeps it, under its own name and not on self", () => {
+  const empty = { querySelectorAll: () => [], body: { textContent: '' } };
+  const context = vm.createContext({ self: {}, DOMParser: class { parseFromString() { return empty; } } });
+  // (a content script's globals in Firefox: Readability.js's function is a name of the scripts', which self does not have)
+  vm.runInContext("function Readability() { this.parse = () => ({ content: '<p>Two words</p>', textContent: 'Two words', title: 'A' }); }", context);
+  vm.runInContext(fs.readFileSync(path.join(dir, 'reader.js'), 'utf8'), context);
+  const out = context.self.tfRead('<html></html>', 'https://a.example/p');
+  assert.equal(out.readability.html, '<p>Two words</p>');
+  assert.equal(out.readability.words, 2);
 });
 
 test('a TextFold older than the extension says so, and the reader is told to update it', async () => {
