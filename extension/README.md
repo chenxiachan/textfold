@@ -57,5 +57,8 @@ with the manifest's parts its browser reads.
 - `nativeMessaging`: to hand the page to TextFold through the browser. No port is opened on this computer, and only
   the extensions TextFold lets in can reach it.
 
+Firefox also shows, at install, the data the manifest declares the extension handles, website content and browsing
+activity: that is the page you send and its address, and it still goes only to TextFold on this computer.
+
 Your cookies stay in the browser: what is sent is the page as it was drawn. It goes to your library on this computer
 and nowhere else. TextFold writes its levels with the model you chose in its settings, as for any other document.

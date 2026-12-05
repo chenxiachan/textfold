@@ -39,7 +39,7 @@ HOST = "app.textfold.capture"
 FORMAT = "textfold/snapshot"
 HELLO = "textfold/hello"
 PROTOCOL = 1   # the make of the messages this TextFold reads (each message's "version")
-MAX = 64 * 2**20   # what a browser sends a native host at most
+MAX = 64 * 2**20   # Chrome's most for a message to a native host, kept for every browser (Firefox's own is 4 GB)
 # The extension as the stores give it, which every install lets in: its id is fixed by the key in
 # extension/manifest.json, so that a copy loaded unpacked has it too (the Chrome Web Store's; Edge's store gives its own)
 STORE = ("lkfemlafmabkdjedldmjebdpccdaeglf",)
