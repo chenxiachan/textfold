@@ -3,8 +3,8 @@
 The extension serializes the tab when the reader clicks its button (extension/snapshot.js: shadow roots spelled out,
 frames put in place, what the browser did not show marked) and hands it to this program by native messaging: the
 browser starts it, writes one message to its standard input, reads the answer from its standard output, and lets only
-the extensions named in its manifest (allowed_origins) reach it. No port is opened. The page's cookies never leave the
-browser: what comes is the page as it was drawn.
+the extensions named in its manifest (allowed_origins; Firefox's, allowed_extensions) reach it. No port is opened.
+The page's cookies never leave the browser: what comes is the page as it was drawn.
 
 With it come its article as reading views read it in the browser (extension/reader.js: Defuddle's and Readability's).
 A snapshot is stored as a web page of the library (webpage.py: web-<host>-<hash>), its HTML as it came beside it
@@ -13,12 +13,13 @@ the one TextFold reads in the snapshot as in any web page. A page already in the
 TextFold runs, the new page's levels are asked of it at once, as for a page added on its landing.
 
 The desktop app registers the host each time it starts (desktop/main.js: install --app), with its own Python and code,
-for the extension as the Chrome Web Store gives it (STORE); pip's TextFold does it once, by hand. A message carries
-the version of its make (PROTOCOL): a newer one than this TextFold knows is refused with update-textfold, and a hello
-says which TextFold answers, for the extension to tell the reader what to do when none does (extension/setup.html).
+for the extension as the Chrome Web Store gives it (STORE) and as Firefox knows it (GECKO); pip's TextFold does it
+once, by hand. A message carries the version of its make (PROTOCOL): a newer one than this TextFold knows is refused
+with update-textfold, and a hello says which TextFold answers, for the extension to tell the reader what to do when
+none does (extension/setup.html).
 
   python3 -m textfold capture install [--extension <id>] [--browser chrome ...]   the host's manifest, for the store's
-                                                                                 extension and those named
+                                                                                 extension, Firefox's and those named
   python3 -m textfold capture-host                                               what the browser starts
 """
 import json
@@ -38,23 +39,30 @@ HOST = "app.textfold.capture"
 FORMAT = "textfold/snapshot"
 HELLO = "textfold/hello"
 PROTOCOL = 1   # the make of the messages this TextFold reads (each message's "version")
-MAX = 64 * 2**20   # what a browser sends a native host at most
+MAX = 64 * 2**20   # Chrome's most for a message to a native host, kept for every browser (Firefox's own is 4 GB)
 # The extension as the stores give it, which every install lets in: its id is fixed by the key in
 # extension/manifest.json, so that a copy loaded unpacked has it too (the Chrome Web Store's; Edge's store gives its own)
 STORE = ("lkfemlafmabkdjedldmjebdpccdaeglf",)
 EXTENSION_ID = re.compile(r"[a-p]{32}")
+# Firefox names an extension by the id its manifest gives it (browser_specific_settings.gecko.id), the same for the
+# copy from Firefox Add-ons and one loaded from the folder; the host's manifest for Firefox lets it in by that id
+GECKO = ("{11e5a322-ab9b-44a9-9c57-96133588797c}",)
+GECKO_ID = re.compile(r"\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}|[a-zA-Z0-9._-]*@[a-zA-Z0-9._-]+")
 # where each browser looks for a host's manifest, for this user: a folder on macOS and Linux; on Windows, a key of the
 # registry (HKEY_CURRENT_USER) that names the manifest's file
 DIRS = {
     "darwin": {"chrome": "Library/Application Support/Google/Chrome/NativeMessagingHosts",
                "chromium": "Library/Application Support/Chromium/NativeMessagingHosts",
                "edge": "Library/Application Support/Microsoft Edge/NativeMessagingHosts",
-               "brave": "Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts"},
+               "brave": "Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+               "firefox": "Library/Application Support/Mozilla/NativeMessagingHosts"},
     "linux": {"chrome": ".config/google-chrome/NativeMessagingHosts", "chromium": ".config/chromium/NativeMessagingHosts",
-              "edge": ".config/microsoft-edge/NativeMessagingHosts", "brave": ".config/BraveSoftware/Brave-Browser/NativeMessagingHosts"},
+              "edge": ".config/microsoft-edge/NativeMessagingHosts", "brave": ".config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+              "firefox": ".mozilla/native-messaging-hosts"},
 }
 KEYS = {"chrome": r"Software\Google\Chrome\NativeMessagingHosts", "chromium": r"Software\Chromium\NativeMessagingHosts",
-        "edge": r"Software\Microsoft\Edge\NativeMessagingHosts", "brave": r"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts"}
+        "edge": r"Software\Microsoft\Edge\NativeMessagingHosts", "brave": r"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts",
+        "firefox": r"Software\Mozilla\NativeMessagingHosts"}
 
 
 # ── native messaging: each message its length (4 bytes, this computer's order), then its JSON ───────
@@ -264,9 +272,15 @@ def launcher(home=None, app=False):
     return f
 
 
-def manifest(path, extensions):
-    return {"name": HOST, "description": "TextFold: pages sent from the browser", "path": str(path), "type": "stdio",
-            "allowed_origins": [f"chrome-extension://{e}/" for e in extensions]}
+def manifest(path, extensions, firefox=False):
+    """Chrome's and its kin's let extensions in by their origin; Firefox's by their id, and refuses a manifest that
+    has any other key (allowed_origins with it)."""
+    m = {"name": HOST, "description": "TextFold: pages sent from the browser", "path": str(path), "type": "stdio"}
+    if firefox:
+        m["allowed_extensions"] = list(extensions)
+    else:
+        m["allowed_origins"] = [f"chrome-extension://{e}/" for e in extensions]
+    return m
 
 
 def _let_in(files):
@@ -281,6 +295,9 @@ def _let_in(files):
             hit = re.fullmatch(r"chrome-extension://([a-p]{32})/", o) if isinstance(o, str) else None
             if hit:
                 out.append(hit.group(1))
+        for e in m.get("allowed_extensions", []) if isinstance(m, dict) else []:
+            if isinstance(e, str) and GECKO_ID.fullmatch(e):
+                out.append(e)
     return out
 
 
@@ -291,31 +308,39 @@ def _name_in_registry(key, value):
 
 
 def install(extensions=(), browsers=None, home=None, dirs=None, app=False, keys=None):
-    """The host's manifest where each browser looks for it, for this user, letting in the store's extension (STORE),
-    those named, and those a manifest written before let in: [where it was written]. On Windows (or with keys) the
-    manifest is one file beside the launcher, named in each browser's key of the registry."""
-    if not all(isinstance(e, str) and EXTENSION_ID.fullmatch(e) for e in extensions):
-        raise ValueError("an extension's id is 32 letters from a to p")
+    """The host's manifest where each browser looks for it, for this user, letting in the store's extension (STORE;
+    in Firefox, GECKO), those named, and those a manifest of the same make written before let in: [where it was
+    written]. On Windows (or with keys) the manifest is a file beside the launcher, Chrome's and its kin's one and
+    Firefox's another, named in each browser's key of the registry."""
+    if not all(isinstance(e, str) and (EXTENSION_ID.fullmatch(e) or GECKO_ID.fullmatch(e)) for e in extensions):
+        raise ValueError("an extension's id is 32 letters from a to p (Chrome's), or Firefox's, as its manifest gives it")
     windows = keys is not None or (dirs is None and sys.platform == "win32")
     if windows:
         places = {b: k for b, k in (keys or KEYS).items() if not browsers or b in browsers}
-        files = [Path(home or store.HOME) / f"{HOST}.json"]
+        at = Path(home or store.HOME)
+        files = {b: at / (f"{HOST}.firefox.json" if b == "firefox" else f"{HOST}.json") for b in places}
     else:
         places = {b: Path(p) for b, p in (dirs or {b: Path.home() / p for b, p in DIRS.get(sys.platform, {}).items()}).items()
                   if not browsers or b in browsers}
         if not places and not dirs and sys.platform not in DIRS:
             raise ValueError(f"not yet on {sys.platform}")
-        files = [p / f"{HOST}.json" for p in places.values()]
-    ids = list(dict.fromkeys([*STORE, *extensions, *_let_in(files)]))
-    if not ids:
-        raise ValueError("an extension's id is 32 letters from a to p: --extension <id> (chrome://extensions)")
+        files = {b: p / f"{HOST}.json" for b, p in places.items()}
+    lets_in = {}   # each manifest's file: whom it lets in, and whether it is Firefox's
+    for firefox, own, make in ((False, STORE, EXTENSION_ID), (True, GECKO, GECKO_ID)):
+        theirs = list(dict.fromkeys(f for b, f in files.items() if (b == "firefox") == firefox))
+        if not theirs:
+            continue
+        ids = [e for e in dict.fromkeys([*own, *extensions, *_let_in(theirs)]) if make.fullmatch(e)]
+        if not ids:
+            raise ValueError("an extension's id is 32 letters from a to p: --extension <id> (chrome://extensions)")
+        lets_in.update({f: (ids, firefox) for f in theirs})
     path, out = launcher(home, app), []
-    for f in files:
+    for f, (ids, firefox) in lets_in.items():
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(manifest(path, ids), indent=2), encoding="utf-8")
+        f.write_text(json.dumps(manifest(path, ids, firefox), indent=2), encoding="utf-8")
         out.append(f)
     if windows:
-        for key in places.values():
-            _name_in_registry(f"{key}\\{HOST}", str(files[0]))
+        for b, key in places.items():
+            _name_in_registry(f"{key}\\{HOST}", str(files[b]))
             out.append(f"HKEY_CURRENT_USER\\{key}\\{HOST}")
     return out

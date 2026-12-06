@@ -1,6 +1,7 @@
 # A page from the reader's own browser
 
-Status: in TextFold 0.10.40; the extension in the Chrome Web Store (lkfemlafmabkdjedldmjebdpccdaeglf).
+Status: in TextFold 0.10.40; the extension in the Chrome Web Store (lkfemlafmabkdjedldmjebdpccdaeglf). The same
+folder runs in Firefox, not yet on Firefox Add-ons.
 
 TextFold fetches a web page without running its scripts and without the reader's sign-in. That misses a page the
 reader can read and TextFold cannot: signed in, past a paywall they pay for, behind a bot wall (Medium, Stack
@@ -24,10 +25,11 @@ the browser starts TextFold's host  ->  python3 -m textfold capture-host (textfo
 the extension shows ✓ (or ! and why) and opens the reader beside the page; no TextFold to reach: setup.html
 ```
 
-The snapshot (`extension/snapshot.js`): shadow roots spelled out, closed ones too (`chrome.dom.openOrClosedShadowRoot`,
-an extension's), their slots filled; each frame the tab lets it into put where its iframe is; an element the browser
-does not show marked `data-tf-css-hidden`. Reading it, a hidden element hanging on a mark (1, [12], *) is a note, and
-the rest stays out (`webpage._hover_marks`, `_hidden_out`).
+The snapshot (`extension/snapshot.js`): shadow roots spelled out, closed ones too
+(`chrome.dom.openOrClosedShadowRoot`, an extension's; in Firefox the element's `openOrClosedShadowRoot`), their slots
+filled; each frame the tab lets it into put where its iframe is; an element the browser does not show marked
+`data-tf-css-hidden`. Reading it, a hidden element hanging on a mark (1, [12], *) is a note, and the rest stays out
+(`webpage._hover_marks`, `_hidden_out`).
 
 ## The article, as a reading view reads it
 
@@ -59,27 +61,38 @@ paywall's teaser seen without a subscription (The New Yorker's) is read as the o
 
 ## Reaching TextFold
 
-The browser starts a native messaging host by its manifest, which names the program and the extensions it lets in.
-On macOS and Linux the manifest is a file in each browser's folder for it; on Windows it is one file, which a key of the
+The browser starts a native messaging host by its manifest, which names the program and the extensions it lets in. On
+macOS and Linux the manifest is a file in each browser's folder for it; on Windows it is one file, which a key of the
 registry names for each browser (HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\app.textfold.capture,
-and Edge's, Chromium's, Brave's). The program is a launcher in ~/.textfold: a shell script, or on Windows a batch
-file, which cmd.exe reads in the console's code page rather than UTF-8, so the reader's own folders in it are written
-as %LOCALAPPDATA%, %APPDATA% and %USERPROFILE% (a user name in Chinese would otherwise be lost).
+and Edge's, Chromium's, Brave's). Firefox's manifest names the extensions it lets in by their id
+(`allowed_extensions`, and Firefox refuses one that also has Chrome's `allowed_origins`), so it is a manifest of its
+own: in Mozilla's folder (`~/.mozilla/native-messaging-hosts`; on macOS `~/Library/Application
+Support/Mozilla/NativeMessagingHosts`), or on Windows a second file, `app.textfold.capture.firefox.json`, named under
+HKEY_CURRENT_USER\Software\Mozilla\NativeMessagingHosts. The program is a launcher in ~/.textfold: a shell script, or
+on Windows a batch file, which cmd.exe reads in the console's code page rather than UTF-8, so the reader's own folders
+in it are written as %LOCALAPPDATA%, %APPDATA% and %USERPROFILE% (a user name in Chinese would otherwise be lost).
 
 The desktop app registers the host each time it starts (`capture install --app`), with its own Python, run as it runs
 its server (its own packages alone, UTF-8) and under its name for its runtime, which says where the library was moved
 to in Settings: wherever the app was moved, and whichever version it is now, the browser starts that copy. A copy of
 the app not yet moved out of the Downloads folder (a Mac's App Translocation, gone when it quits) does not register.
 TextFold from pip registers once, by hand. Every install lets in the extension as the store gives it (`STORE`, its id
-fixed by the key in extension/manifest.json, so that a copy loaded unpacked has it too) and keeps the extensions a
-manifest written before let in.
+fixed by the key in extension/manifest.json, so that a copy loaded unpacked has it too; in Firefox `GECKO`, the id the
+manifest gives it) and keeps the extensions a manifest of the same make written before let in.
 
 Each message says the make it is of (`version`, capture.py's `PROTOCOL`): a newer one than this TextFold knows is
 refused with `update-textfold`. A hello (`textfold/hello`) is answered with TextFold's version, its make of message,
 and whether it runs. When the browser cannot reach the host (no manifest, a manifest that does not let this extension
 in, a program that did not run) or TextFold is older, the extension opens a page of its own that says what to do, in
 the browser's language, and asks again (setup.html, also its options); it opens once the extension is installed, when
-no TextFold answers.
+no TextFold answers. Firefox says "No such native application" both for no manifest and for one that does not let the
+extension in, and "An unexpected error occurred" for a program that did not run.
+
+## Firefox
+
+One folder serves Chrome and Firefox. Its manifest names the background twice: Chrome runs the service worker (which
+imports connect.js), Firefox the scripts, one after another. `tools/pack_extension.py` leaves each store's zip the
+part its browser reads. Firefox's content scripts keep Readability under its own name rather than on `self`.
 
 ## Why this way
 
@@ -104,13 +117,14 @@ article as Elsevier draws one, formulas MathJax 4 drew, the same page again (not
 beside the page while TextFold runs, its levels asked for. `tests/test_capture.py` and `tests/extension.test.cjs`
 hold the rest without a browser; among them the app's launcher run as the browser runs it, a hello in and TextFold's
 answer out, which the app's build runs with the Python it ships on each system (on Windows by cmd.exe, as Chrome starts
-a batch file, its key in the registry read back).
+a batch file, its key in the registry read back). With `--firefox`, `tools/capture_e2e.py` goes the same way in a
+Firefox, its toolbar button pressed (selenium and geckodriver).
 
 ## Not yet
 
 - Edge's Add-ons (the Chrome Web Store's extension, id lkfemlafmabkdjedldmjebdpccdaeglf, `STORE`, given by the
-  manifest's key, installs in Edge too): they give an id of their own, to let in beside it. Firefox (`browser.runtime.connectNative`, the same host, its manifest
-  naming allowed_extensions), Safari (an extension inside a signed app).
+  manifest's key, installs in Edge too): they give an id of their own, to let in beside it. Firefox Add-ons, which the
+  Firefox zip is for. Safari (an extension inside a signed app).
 - Chrome on Windows itself: the registry and the batch file are tried by the tests, not yet by a browser there.
 - A page read again: a newer snapshot of a page already in the library (kept beside the old, or replacing it).
 - Deciding whether a page is an article at all (a feed, a front page) before reading it.

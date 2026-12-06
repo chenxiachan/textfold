@@ -1,18 +1,33 @@
-"""The browser's button end to end (extension/, textfold/capture.py): the extension loaded in Playwright's Chromium, pages
-served here; before TextFold's native host is registered, the page that says what to do (setup.html), opened once the
-extension is installed and again by a click; then the host registered in that browser's own profile, as the app
-registers it, the page saying it answers, six pages sent and read (a publisher's article by the reading views of
-reader.js), and the levels of one asked of a TextFold standing in as running. Nothing here touches the reader's own
-browser, settings or library.
+"""The browser's button end to end (extension/, textfold/capture.py): the extension loaded in Playwright's Chromium, or
+(--firefox) in a Firefox, pages served here; before TextFold's native host is registered, the page that says what to do
+(setup.html), opened once the extension is installed and again by a click; then the host registered where that browser
+looks, as the app registers it, the page saying it answers, six pages sent and read (a publisher's article by the
+reading views of reader.js), and the levels of one asked of a TextFold standing in as running. Nothing here touches the
+reader's own browser, settings or library, but for one case: Firefox on macOS and Windows looks for the host only where
+this user's own is (a folder of their Library; a key of their registry), so there --this-user is asked for, and what
+was there is put back at the end.
 
-    python3 tools/capture_e2e.py <repo> <a scratch folder>     (playwright installed)
+    python3 tools/capture_e2e.py <repo> <a scratch folder>                       (playwright installed)
+    python3 tools/capture_e2e.py <repo> <a scratch folder> --firefox [binary]    (selenium installed, geckodriver on the
+                                                                                 path; on macOS and Windows, --this-user)
+
+In Firefox the button itself is pressed (as a click grants the tab); what it then says is read from its badge and title,
+and the setup page is pictured in the scratch folder, before TextFold is registered and after.
 """
-import base64, json, os, shutil, sys, tempfile, threading, time
+import argparse, base64, contextlib, json, os, shutil, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from playwright.sync_api import sync_playwright
 
-REPO, WORK = Path(sys.argv[1]), Path(sys.argv[2])
+ap = argparse.ArgumentParser(description="TextFold's button end to end, in Chromium or Firefox.")
+ap.add_argument("repo", type=Path)
+ap.add_argument("work", type=Path)
+ap.add_argument("--firefox", nargs="?", const="", metavar="binary", help="in Firefox (the one installed, or this one)")
+ap.add_argument("--this-user", action="store_true", help="Firefox on macOS and Windows: register the host for this user while it runs")
+A = ap.parse_args()
+REPO, WORK = A.repo.resolve(), A.work.resolve()
+FIREFOX = A.firefox is not None
+if FIREFOX and sys.platform in ("darwin", "win32") and not A.this_user:
+    ap.error("on macOS and Windows Firefox finds only this user's own host: --this-user registers it while this runs")
 WORDS = ("The river office kept the gauges for a century, and its records show how the spring floods rose and fell "
          "with the snow on the hills, year after year, in the same slow rhythm the town still lives by. ")
 ARTICLE_FULL = "".join(f"<p>Paragraph {k}. {WORDS}</p>" for k in range(1, 7))
@@ -84,53 +99,221 @@ class Pages(BaseHTTPRequestHandler):
 srv = ThreadingHTTPServer(("127.0.0.1", 0), Pages); threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_address[1]}"
 ext = WORK / "ext"; shutil.rmtree(ext, ignore_errors=True); shutil.copytree(REPO / "extension", ext)
-m = json.loads((ext / "manifest.json").read_text()); m["host_permissions"] = ["http://127.0.0.1/*"]   # (a test's stand-in for the click)
-(ext / "manifest.json").write_text(json.dumps(m))
+if not FIREFOX:
+    m = json.loads((ext / "manifest.json").read_text()); m["host_permissions"] = ["http://127.0.0.1/*"]   # (a test's stand-in for the click)
+    (ext / "manifest.json").write_text(json.dumps(m))
 home, data, prof = WORK / "home", WORK / "data", WORK / "profile"
 for p in (home, data, prof): shutil.rmtree(p, ignore_errors=True); p.mkdir(parents=True)
-os.environ.update(TEXTFOLD_DATA=str(data), PYTHONPATH=str(REPO), HOME=str(home))   # (the host's settings: these)
+os.environ.update(TEXTFOLD_DATA=str(data), PYTHONPATH=str(REPO))   # (the host's settings: these)
+if not (FIREFOX and sys.platform in ("darwin", "win32")):
+    os.environ["HOME"] = str(home)
 sys.path.insert(0, str(REPO))
-from textfold import capture
+from textfold import capture, webpage
 
-def send(ctx, sw, path):
-    pg = ctx.new_page(); pg.goto(base + path); pg.wait_for_timeout(600); pg.bring_to_front()
-    reply = sw.evaluate("async () => { const [tab] = await chrome.tabs.query({active: true, lastFocusedWindow: true}); return await self.capture(tab); }")
-    return pg, reply
 
-with sync_playwright() as p:
-    ctx = p.chromium.launch_persistent_context(str(prof), channel="chromium", headless=True,
-                                               args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}"])
-    sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
-    ext_id = sw.url.split("/")[2]
-    print("extension:", ext_id)
-    for _ in range(40):   # (installed, no TextFold yet: the page that says what to do opens by itself)
-        if any("setup.html" in x.url for x in ctx.pages): break
-        sw.evaluate("() => new Promise((r) => setTimeout(r, 250))")   # (a wait in which Playwright hears of new pages)
-    print("installed, no TextFold ->", [x.url.split("/")[-1] for x in ctx.pages if "setup.html" in x.url])
-    pg, reply = send(ctx, sw, "/article?before=install")
-    pg.wait_for_timeout(400)
-    print("clicked, no TextFold ->", reply, "| tabs:", [x.url.split("/")[-1] for x in ctx.pages if "setup.html" in x.url])
-    setup = ctx.pages[-1]; setup.wait_for_timeout(600)
-    print("  the page says:", setup.eval_on_selector("#state", "e => [e.dataset.state, document.getElementById('title').textContent, document.getElementById('steps').children.length]"))
-    print("host manifest:", capture.install([ext_id], dirs={"chromium": prof / "NativeMessagingHosts"}, home=home, app=True))
-    setup.click("#check"); setup.wait_for_timeout(1500)
-    print("  checked again:", setup.eval_on_selector("#state", "e => [e.dataset.state, document.getElementById('text').textContent]"))
-    ctx.add_cookies([{"name": "session", "value": "reader", "url": base}])
+class Chromium:
+    def __enter__(self):
+        from playwright.sync_api import sync_playwright
+        self.p = sync_playwright().start()
+        self.ctx = self.p.chromium.launch_persistent_context(str(prof), channel="chromium", headless=True,
+                                                             args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}"])
+        self.sw = self.ctx.service_workers[0] if self.ctx.service_workers else self.ctx.wait_for_event("serviceworker")
+        self.ext_id = self.sw.url.split("/")[2]
+        return self
+
+    def __exit__(self, *exc):
+        self.ctx.close()
+        self.p.stop()
+
+    def tabs(self):
+        return [x.url for x in self.ctx.pages]
+
+    def wait_installed(self):
+        for _ in range(40):   # (installed, no TextFold yet: the page that says what to do opens by itself)
+            if any("setup.html" in u for u in self.tabs()): break
+            self.sw.evaluate("() => new Promise((r) => setTimeout(r, 250))")   # (a wait in which Playwright hears of new pages)
+
+    def send(self, path):
+        pg = self.ctx.new_page(); pg.goto(base + path); pg.wait_for_timeout(600); pg.bring_to_front()
+        reply = self.sw.evaluate("async () => { const [tab] = await chrome.tabs.query({active: true, lastFocusedWindow: true}); return await self.capture(tab); }")
+        self.last = pg
+        return reply
+
+    def wait(self, ms):
+        self.last.wait_for_timeout(ms)
+
+    def open_setup(self):
+        self.setup = self.ctx.pages[-1]; self.setup.wait_for_timeout(600)
+
+    def on_setup(self, expression):
+        return self.setup.eval_on_selector("#state", f"e => {expression}")
+
+    def check_again(self):
+        self.setup.click("#check"); self.setup.wait_for_timeout(1500)
+
+    def register(self):
+        return capture.install([self.ext_id], dirs={"chromium": prof / "NativeMessagingHosts"}, home=home, app=True)
+
+    def sign_in(self):
+        self.ctx.add_cookies([{"name": "session", "value": "reader", "url": base}])
+
+    def sign_out(self):
+        self.ctx.clear_cookies()
+
+    def picture(self, name):
+        pass
+
+
+class Firefox:
+    # the toolbar button of the extension, reached from Firefox's own side
+    BUTTON = """const { ExtensionParent } = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+        const win = Services.wm.getMostRecentWindow("navigator:browser");
+        const button = ExtensionParent.apiManager.global.browserActionFor(WebExtensionPolicy.getByID(arguments[0]).extension);
+    """
+
+    def __enter__(self):
+        from selenium import webdriver
+        from selenium.webdriver.firefox.options import Options
+        from selenium.webdriver.firefox.service import Service
+        o = Options(); o.add_argument("-headless"); o.add_argument("-profile"); o.add_argument(str(prof))
+        if A.firefox:
+            o.binary_location = str(Path(A.firefox).resolve())
+        service = Service(executable_path=shutil.which("geckodriver"), service_args=["--allow-system-access"])
+        self.d = webdriver.Firefox(options=o, service=service)
+        print("firefox:", self.d.capabilities.get("browserVersion"))
+        # the folder itself, as about:debugging loads it (selenium's install_addon sends a packed copy, which Firefox
+        # 140 cannot then load scripts from)
+        self.ext_id = self.d.execute("INSTALL_ADDON", {"path": str(ext), "temporary": True})["value"]
+        return self
+
+    def __exit__(self, *exc):
+        self.d.quit()
+
+    def inside(self, script):
+        self.d.set_context("chrome")
+        try:
+            return self.d.execute_script(self.BUTTON + script, self.ext_id)
+        finally:
+            self.d.set_context("content")
+
+    def tabs(self):
+        here, urls = self.d.current_window_handle, []
+        for h in self.d.window_handles:
+            self.d.switch_to.window(h); urls.append(self.d.current_url)
+        self.d.switch_to.window(here)
+        return urls
+
+    def wait_installed(self):
+        for _ in range(40):
+            if any("setup.html" in u for u in self.tabs()): break
+            time.sleep(0.25)
+
+    def send(self, path):
+        self.d.switch_to.new_window("tab"); self.d.get(base + path); time.sleep(0.6)
+        pid = webpage.pid_of(base + path)
+        there = (data / "papers" / pid).exists()
+        opened = len(self.d.window_handles)
+        self.inside("win.tfSent = win.gBrowser.selectedTab; button.triggerAction(win);")
+        said = "return ['badgeText', 'title'].map((k) => button.action.getProperty(win.tfSent, k));"
+        for _ in range(120):
+            if self.inside(said)[0] in ("✓", "!"): break
+            time.sleep(0.25)
+        time.sleep(0.5)
+        badge, title = self.inside(said)   # (the title is set after the badge)
+        kept = {"paper": pid, "new": not there, "tabs_opened": len(self.d.window_handles) - opened} if badge == "✓" else {}
+        return {"ok": badge == "✓", **kept, "badge": badge, "says": title}
+
+    def wait(self, ms):
+        time.sleep(ms / 1000)
+
+    def open_setup(self):
+        for h in reversed(self.d.window_handles):
+            self.d.switch_to.window(h)
+            if "setup.html" in self.d.current_url: break
+        self.setup = self.d.current_window_handle; time.sleep(0.6)
+
+    def on_setup(self, expression):
+        self.d.switch_to.window(self.setup)
+        return self.d.execute_script(f"const e = document.getElementById('state'); return {expression};")
+
+    def check_again(self):
+        self.d.switch_to.window(self.setup); self.d.find_element("id", "check").click(); time.sleep(1.5)
+
+    def register(self):
+        return capture.install(browsers=["firefox"], home=home, app=True)
+
+    def sign_in(self):
+        self.d.switch_to.new_window("tab"); self.d.get(base + "/")
+        self.d.add_cookie({"name": "session", "value": "reader", "path": "/"})
+
+    def sign_out(self):
+        self.d.switch_to.new_window("tab"); self.d.get(base + "/"); self.d.delete_all_cookies()
+
+    def picture(self, name):
+        self.d.switch_to.window(self.setup); self.d.save_screenshot(str(WORK / f"{name}.png"))
+
+
+@contextlib.contextmanager
+def as_it_was():
+    """This user's own registration for Firefox on macOS and Windows, put back as it was before."""
+    if not FIREFOX or sys.platform not in ("darwin", "win32"):
+        yield
+    elif sys.platform == "darwin":
+        f = Path.home() / capture.DIRS["darwin"]["firefox"] / f"{capture.HOST}.json"
+        before = f.read_bytes() if f.exists() else None
+        try:
+            yield
+        finally:
+            if before is None:
+                f.unlink(missing_ok=True)
+            else:
+                f.write_bytes(before)
+    else:
+        import winreg
+        key = f"{capture.KEYS['firefox']}\\{capture.HOST}"
+        try:
+            before = winreg.QueryValue(winreg.HKEY_CURRENT_USER, key)
+        except FileNotFoundError:
+            before = None
+        try:
+            yield
+        finally:
+            if before is not None:
+                capture._name_in_registry(key, before)
+            else:
+                with contextlib.suppress(FileNotFoundError):
+                    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+
+
+with as_it_was(), (Firefox() if FIREFOX else Chromium()) as browser:
+    print("extension:", browser.ext_id)
+    browser.wait_installed()
+    print("installed, no TextFold ->", [u.split("/")[-1] for u in browser.tabs() if "setup.html" in u])
+    reply = browser.send("/article?before=install")
+    browser.wait(400)
+    print("clicked, no TextFold ->", reply, "| tabs:", [u.split("/")[-1] for u in browser.tabs() if "setup.html" in u])
+    browser.open_setup()
+    print("  the page says:", browser.on_setup("[e.dataset.state, document.getElementById('title').textContent, document.getElementById('steps').children.length]"))
+    browser.picture("setup-missing")
+    print("host manifest:", browser.register())
+    browser.check_again()
+    print("  checked again:", browser.on_setup("[e.dataset.state, document.getElementById('text').textContent]"))
+    browser.picture("setup-ok")
+    browser.sign_in()
     results = {}
     for path in ("/article", "/drawn", "/shadow", "/framed", "/press", "/mathjax"):
-        pg, reply = send(ctx, sw, path)
+        reply = browser.send(path)
         results[path] = reply
         print(path, "->", reply)
-    ctx.clear_cookies()
-    pg, reply = send(ctx, sw, "/article?as=visitor")
+    browser.sign_out()
+    reply = browser.send("/article?as=visitor")
     results["/article?as=visitor"] = reply; print("/article?as=visitor ->", reply)
-    pg, reply = send(ctx, sw, "/article")
+    reply = browser.send("/article")
     print("/article again ->", reply)
     (data / "server.json").write_text(json.dumps({"format": "textfold/server", "url": base, "pid": os.getpid()}))   # (TextFold running)
-    pg, reply = send(ctx, sw, "/drawn?while=running")
-    pg.wait_for_timeout(800)
-    print("while TextFold runs ->", reply, "| tabs:", [x.url.replace(base, "") for x in ctx.pages][-2:], "| asked:", asked)
-    ctx.close()
+    reply = browser.send("/drawn?while=running")
+    browser.wait(800)
+    print("while TextFold runs ->", reply, "| tabs:", [u.replace(base, "") for u in browser.tabs()][-2:], "| asked:", asked)
 srv.shutdown()
 
 for path, r in results.items():
