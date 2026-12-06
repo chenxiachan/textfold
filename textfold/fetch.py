@@ -18,6 +18,15 @@ from . import __version__
 UA = {"User-Agent": f"TextFold/{__version__} (research prototype; github.com/chenxiachan/textfold)"}
 
 
+AR5IV = re.compile(r"^https?://ar5iv(?:\.labs\.arxiv)?\.org/(?:html|abs)/(\d{4}\.\d{4,5}(?:v\d+)?)(?:[/?#].*)?$", re.I)
+
+
+def ar5iv_url(ref):
+    """'https://ar5iv.labs.arxiv.org/html/2610.28480' -> its normalized HTML address, else None."""
+    m = AR5IV.match((ref or "").strip())
+    return f"https://ar5iv.labs.arxiv.org/html/{m.group(1)}" if m else None
+
+
 def paper_id(ref):
     """'https://arxiv.org/abs/2512.23916v2' -> '2512.23916' (the reader always follows the latest version)."""
     m = re.search(r"(\d{4}\.\d{4,5})(v\d+)?", ref)
@@ -87,13 +96,22 @@ def get(url):
 def fetch(pid, root: Path, force=False):
     d = root / "papers" / pid
     d.mkdir(parents=True, exist_ok=True)
-    src, meta_f = d / "source.html", d / "meta.json"
+    src, meta_f, url_f = d / "source.html", d / "meta.json", d / "url.txt"
     if src.exists() and meta_f.exists() and not force:
         return d
+    saved = ar5iv_url(url_f.read_text(encoding="utf-8")) if url_f.exists() else None
+    if not saved and force and meta_f.exists():
+        try:
+            saved = ar5iv_url(json.loads(meta_f.read_text(encoding="utf-8")).get("html_url"))
+        except (OSError, ValueError):
+            saved = None
     if src.exists() and not force:   # its HTML came, then its metadata did not: only that is asked for again
-        html, final = src.read_bytes(), ""
+        html, final = src.read_bytes(), saved or ""
     else:
-        html, final = get(f"https://arxiv.org/html/{pid}")
+        html_url = saved or f"https://arxiv.org/html/{pid}"
+        html, final = get(html_url)
+        if saved and b"ltx_document" not in html:
+            raise urllib.error.HTTPError(html_url, 404, "no-html", {}, None)
         tmp = src.with_name(f"source.html.{uuid.uuid4().hex[:8]}.part")   # (never half a page, if the disk fails)
         tmp.write_bytes(html)
         tmp.replace(src)
@@ -112,6 +130,7 @@ def fetch(pid, root: Path, force=False):
         "license": lic.group(1) if lic else "",
     }
     meta_f.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    url_f.unlink(missing_ok=True)
     return d
 
 

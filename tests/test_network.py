@@ -125,6 +125,40 @@ class Paper(unittest.TestCase):
                              ("A paper", "v2", "https://arxiv.org/html/2512.23916v2"))
             self.assertEqual([f.name for f in d.iterdir() if f.name.endswith(".part")], [])
 
+    def test_an_ar5iv_link_fetches_from_ar5iv_instead_of_arxiv_html(self):
+        from textfold import store
+        html = b'<article class="ltx_document"><p>Body</p></article>'
+        abs_page = b'<meta name="citation_title" content="SuperMimic"><meta name="citation_author" content="Liao, Qiayuan">'
+        asked = []
+
+        def answer(req, timeout=None):
+            asked.append(req.full_url)
+            if "ar5iv.labs.arxiv.org/html/" in req.full_url:
+                return Response(html, "https://ar5iv.labs.arxiv.org/html/2610.28480")
+            if "arxiv.org/abs/" in req.full_url:
+                return Response(abs_page, "https://arxiv.org/abs/2610.28480")
+            raise AssertionError(f"unexpected url: {req.full_url}")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(store, "DATA", Path(tmp)), \
+                mock.patch("urllib.request.urlopen", side_effect=answer):
+            pid = store.resolve("https://ar5iv.labs.arxiv.org/html/2610.28480?from=web")
+            self.assertEqual(pid, "2610.28480")
+            d = fetch.fetch(pid, Path(tmp))
+            meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["html_url"], "https://ar5iv.labs.arxiv.org/html/2610.28480")
+            self.assertFalse((d / "url.txt").exists())
+            self.assertEqual(asked, ["https://ar5iv.labs.arxiv.org/html/2610.28480", "https://arxiv.org/abs/2610.28480"])
+
+    def test_an_ar5iv_error_page_without_article_raises_404(self):
+        from textfold import store
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(store, "DATA", Path(tmp)), \
+                mock.patch("urllib.request.urlopen", return_value=Response(b"<html>conversion failed</html>", "https://ar5iv.labs.arxiv.org/html/2610.28480")):
+            pid = store.resolve("https://ar5iv.org/abs/2610.28480v2")
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                fetch.fetch(pid, Path(tmp))
+            self.assertEqual(ctx.exception.code, 404)
+            self.assertFalse((Path(tmp) / "papers" / pid / "source.html").exists())
+
 
 class Page(unittest.TestCase):
     def test_a_wall_still_answers_at_once_and_a_bad_gateway_is_asked_again(self):

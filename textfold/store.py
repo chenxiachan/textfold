@@ -106,7 +106,7 @@ def resolve(ref):
     it holds no open full text); a Wikipedia article's link (ValueError("no-article") when there is no such article);
     a GitHub repository's link (its README; read when the paper is generated); any other web page's link (its article,
     read when it is generated)."""
-    from . import biorxiv, epmc, github, wiki   # (they store through this module)
+    from . import biorxiv, epmc, fetch, github, wiki   # (they store through this module)
     ref = (ref or "").strip()
     if ref.startswith(("md-", "pdf-", "doc-")):
         if not (IMPORTED_ID.fullmatch(ref) and has(ref)):
@@ -115,6 +115,13 @@ def resolve(ref):
     owner, repo = github.ref_of(ref)
     if owner:
         return github.pid_of(owner, repo)
+    if url := fetch.ar5iv_url(ref):
+        pid = paper_id(ref)
+        d = pdir(pid)
+        if not (d / "source.html").exists() and not (d / "meta.json").exists():
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "url.txt").write_text(url, encoding="utf-8")
+        return pid
     if re.search(r"arxiv\.org|^(arxiv:)?\d{4}\.\d{4,5}(v\d+)?$|10\.48550/", ref, re.I):
         return paper_id(ref)
     if IMPORTED_ID.fullmatch(ref):
