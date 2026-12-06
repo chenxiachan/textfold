@@ -233,6 +233,73 @@ class Figures(unittest.TestCase):
         sc = pdftext.structure([(0, "# arXiv:2512.24601v3 [cs.AI] 11 May 2026\n\n# 1 Introduction\n\nText.\n")])
         self.assertNotIn("arXiv:2512.24601v3", " ".join(c for _, c in kinds(sc)))
 
+    def test_split_multiline_caption_and_inline_script_stay_one(self):
+        try:
+            import pypdfium2   # noqa: F401
+        except ImportError:
+            self.skipTest("pypdfium2 is not installed")
+        words = [(72, 720 - 14 * n, 10, PROSE) for n in range(4)]
+        words += [(90, 620, 8, "Accuracy"), (240, 490, 8, "Epochs")]
+        words += [(72, 455, 9, "Figure 1: Policy"), (140, 453, 6, "0"),
+                  (146, 455, 9, "trains a controller and learn-"),
+                  (72, 443, 9, "ing reduces GPU-hours across runs.")]
+        words += [(72, 415 - 14 * n, 10, PROSE) for n in range(12)]
+        pdf_bytes = page_of(words, boxes=[(72, 480, 320, 170)])
+        md_page = "\n\n".join([
+            PROSE,
+            "Epochs Accuracy Figure 1: **Policy** *0* **trains a controller and learn-**",
+            "**ing reduces GPU-hours across runs.**",
+            PROSE,
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "paper.pdf"
+            f.write_bytes(pdf_bytes)
+            sc = pdftext.structure([(0, md_page)])
+            pdftext.add_figures(f, sc, Path(tmp) / "out")
+            blocks = sc["pages"][0]["blocks"]
+            pics = [b for b in blocks if b["type"] == "image"]
+            self.assertEqual(len(pics), 1)
+            cap = pics[0]["captions"][0]["content"]
+            self.assertTrue(cap.startswith("Figure 1: Policy"), cap)
+            self.assertIn("learning reduces GPU-hours across runs.", cap)
+            texts = [b["content"] for b in blocks if b["type"] == "text"]
+            self.assertFalse(any("reduces GPU-hours" in t for t in texts), texts)
+            self.assertFalse(any("Epochs" in t for t in texts), texts)
+
+    def test_split_caption_without_labels_and_with_trailing_chart_leak(self):
+        try:
+            import pypdfium2   # noqa: F401
+        except ImportError:
+            self.skipTest("pypdfium2 is not installed")
+        words = [(72, 720 - 14 * n, 10, PROSE) for n in range(4)]
+        words += [(90, 620, 8, "Normalized return"), (240, 490, 8, "Epochs")]
+        words += [(72, 455, 9, "Figure 1: A learned differentiable world model trains a controller and"),
+                  (72, 443, 9, "reduces GPU-hours by more than 1000x versus reinforcement learn-"),
+                  (72, 431, 9, "ing (§4.1). Left: policy improves. Right: 128 GPUs against one.")]
+        words += [(72, 405 - 14 * n, 10, PROSE) for n in range(12)]
+        pdf_bytes = page_of(words, boxes=[(72, 480, 320, 170)])
+        md_page = "\n\n".join([
+            PROSE,
+            "Figure 1: **A learned differentiable world model trains a controller and**",
+            "**reduces GPU-hours by more than 1000x versus reinforcement learn-**",
+            "ing (§4.1). Left: policy improves. Right: 128 GPUs against one. Normalized return",
+            PROSE,
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "paper.pdf"
+            f.write_bytes(pdf_bytes)
+            sc = pdftext.structure([(0, md_page)])
+            pdftext.add_figures(f, sc, Path(tmp) / "out")
+            blocks = sc["pages"][0]["blocks"]
+            pics = [b for b in blocks if b["type"] == "image"]
+            self.assertEqual(len(pics), 1)
+            cap = pics[0]["captions"][0]["content"]
+            self.assertIn("reinforcement learning (§4.1).", cap)
+            self.assertIn("Right: 128 GPUs against one.", cap)
+            self.assertNotIn("Normalized return", cap)
+            texts = [b["content"] for b in blocks if b["type"] == "text"]
+            self.assertFalse(any("reduces GPU-hours" in t or "Left: policy improves" in t for t in texts), texts)
+
 
 if __name__ == "__main__":
     unittest.main()
