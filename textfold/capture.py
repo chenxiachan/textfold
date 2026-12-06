@@ -46,7 +46,7 @@ STORE = ("lkfemlafmabkdjedldmjebdpccdaeglf",)
 EXTENSION_ID = re.compile(r"[a-p]{32}")
 # Firefox names an extension by the id its manifest gives it (browser_specific_settings.gecko.id), the same for the
 # copy from Firefox Add-ons and one loaded from the folder; the host's manifest for Firefox lets it in by that id
-GECKO = ("textfold@chenxiachan.github.io",)
+GECKO = ("{11e5a322-ab9b-44a9-9c57-96133588797c}",)
 GECKO_ID = re.compile(r"\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}|[a-zA-Z0-9._-]*@[a-zA-Z0-9._-]+")
 # where each browser looks for a host's manifest, for this user: a folder on macOS and Linux; on Windows, a key of the
 # registry (HKEY_CURRENT_USER) that names the manifest's file

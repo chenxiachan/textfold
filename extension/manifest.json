@@ -15,6 +15,6 @@
   },
   "options_ui": {"page": "setup.html", "open_in_tab": true},
   "icons": {"16": "icons/icon-16.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png"},
-  "browser_specific_settings": {"gecko": {"id": "textfold@chenxiachan.github.io", "strict_min_version": "140.0",
+  "browser_specific_settings": {"gecko": {"id": "{11e5a322-ab9b-44a9-9c57-96133588797c}", "strict_min_version": "140.0",
     "data_collection_permissions": {"required": ["websiteContent", "browsingActivity"]}}}
 }
