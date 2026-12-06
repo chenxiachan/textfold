@@ -33,6 +33,7 @@ STAMP = re.compile(r"^arXiv:\d{4}\.\d{4,5}(?:v\d+)?\s*\[[^\]]+\]\s+\d{1,2}\s+[A-
 # a figure's caption, at the start of its line: its number, then a colon, a full stop or a bar ("Figure 2:",
 # "Fig. 3.", "Figure 4 |"); one in bold may go on without ("Fig. 1 Overview"). Not "Figure 3 shows ..." in the text.
 CAPTION_AT = re.compile(r"^\s*(?:fig(?:ure)?\.?|scheme|chart|abb(?:ildung)?\.?|图)\s*[A-Z]?\d+[a-z]?\s*(?:[:.|]|$)", re.I)
+CAPTION_IN = re.compile(r"(?:fig(?:ure)?\.?|scheme|chart|abb(?:ildung)?\.?|图)\s*[A-Z]?\d+[a-z]?\s*[:.|]", re.I)
 TABLE_AT = re.compile(r"^\s*(?:table|tab\.|tabelle|表)\s*[A-Z]?\d+[a-z]?\s*(?:[:.|]|$)", re.I)   # (a table's: where a figure ends)
 
 
@@ -252,9 +253,17 @@ def _words_of(s):
     return re.findall(r"\w+", s.lower())
 
 
+def _words_plain(s):
+    return _words_of(re.sub(r"<[^>]+>", " ", _plain(s)))
+
+
+def _norm(s):
+    return re.sub(r"[\W_]+", "", _plain(s)).lower()
+
+
 def _key(s):
     """A caption's first words, to know its paragraph by: letters and digits alone."""
-    return re.sub(r"[\W_]+", "", _plain(s)).lower()[:24]
+    return _norm(s)[:24]
 
 
 def _overlap(a, b):
@@ -269,14 +278,23 @@ def _region(cap, lines, shapes, span, body, col, up):
     def within(a0, a1):   # most of it inside the column
         return min(a1, span[1]) - max(a0, span[0]) >= 0.5 * max(a1 - a0, 1)
 
-    # the caption's own lines: those under its first, set as it is, close together
-    own, last = {id(cap)}, cap
-    for l in sorted((l for l in lines if l["base"] < cap["base"] and within(l["x0"], l["x1"])), key=lambda l: -l["base"]):
-        if last["base"] - l["base"] > 1.7 * cap["size"] or abs(l["size"] - cap["size"]) > 0.6 or _is_caption(l):
+    # the caption's own lines: those under its first, set as it is, close together (skipping inline sub/superscripts)
+    cands = sorted((l for l in lines if l["base"] < cap["base"] and within(l["x0"], l["x1"])), key=lambda l: -l["base"])
+    own, scripts, last = {id(cap)}, set(), cap
+    for idx, l in enumerate(cands):
+        if last["base"] - l["base"] > 1.7 * cap["size"] or _is_caption(l):
+            break
+        if abs(l["size"] - cap["size"]) > 0.6:
+            nxt = next((cands[j] for j in range(idx + 1, len(cands))
+                        if abs(cands[j]["size"] - cap["size"]) <= 0.6 and not _is_caption(cands[j])), None)
+            ov = lambda a, b: a["top"] > b["bottom"] and a["bottom"] < b["top"]
+            if l["size"] < cap["size"] and (ov(l, last) or (nxt is not None and last["base"] - nxt["base"] <= 1.7 * cap["size"] and ov(l, nxt))):
+                scripts.add(id(l))
+                continue
             break
         own.add(id(l))
         last = l
-    side = [l for l in lines if id(l) not in own and within(l["x0"], l["x1"])
+    side = [l for l in lines if id(l) not in own and id(l) not in scripts and within(l["x0"], l["x1"])
             and (l["base"] > cap["base"] if up else l["base"] < last["base"])]
 
     def drawn_on(l):   # words set on a drawing (a diagram's boxes, a plot's title): its labels, not the page's prose
@@ -319,8 +337,10 @@ def _region(cap, lines, shapes, span, body, col, up):
         return None
     words = {w for l in side if L <= l["x0"] and l["x1"] <= R and B <= l["bottom"] and l["top"] <= T for w in _words_of(l["text"])}
     mine = sorted((l for l in lines if id(l) in own), key=lambda l: -l["base"])
-    capbox = (min(l["x0"] for l in mine), last["bottom"], max(l["x1"] for l in mine), cap["top"])
-    return {"rect": (L, B, R, T), "words": words, "capbox": capbox, "caption": " ".join(l["text"] for l in mine)}
+    cap_all = [l for l in lines if id(l) in own or id(l) in scripts]
+    capbox = (min(l["x0"] for l in cap_all), min(l["bottom"] for l in cap_all),
+              max(l["x1"] for l in cap_all), max(l["top"] for l in cap_all))
+    return {"rect": (L, B, R, T), "words": words, "capbox": capbox, "caption": _join([l["text"] for l in mine])}
 
 
 def _drawn_in(b, words):
@@ -329,7 +349,7 @@ def _drawn_in(b, words):
     if b["type"] not in ("text", "list", "table", "code", "paragraph_title") or b["type"] == "paragraph_title" and (
             NUMBER.match(b["content"]) or ABSTRACT.match(_plain(b["content"])) or REFS.match(_plain(b["content"]))):
         return False
-    mine = _words_of(_plain(b.get("content") or ""))
+    mine = _words_plain(b.get("content") or "")
     return bool(mine) and sum(w in words for w in mine) >= 0.85 * len(mine)
 
 
@@ -420,6 +440,12 @@ def add_figures(file, sc, out):
         L, B, R, T = f["rect"]
         f["words"] |= {w for i in items if i.page == no and i.item_type == "text" and L <= i.x + i.width / 2 <= R
                        and B <= i.y + i.height / 2 <= T for w in _words_of(i.text)}
+        CL, CB, CR, CT = f["capbox"]
+        f["cap_words"] = set(_words_of(f["caption"])) | {
+            w for i in items if i.page == no and i.item_type == "text"
+            and CL - 2 <= i.x + i.width / 2 <= CR + 2 and CB - 2 <= i.y + i.height / 2 <= CT + 2
+            for w in _words_of(i.text)
+        }
     (Path(out) / "images").mkdir(parents=True, exist_ok=True)
     jobs = []
     for n, (no, f) in enumerate(found):
@@ -435,16 +461,48 @@ def add_figures(file, sc, out):
         W, H = f["size"]
         c = f["capbox"]
         key = _key(f["cap"]["text"])
-        at = next((k for k, b in enumerate(page["blocks"]) if b["type"] in ("text", "paragraph_title")
+        blocks = page["blocks"]
+        at = next((k for k, b in enumerate(blocks) if b["type"] in ("text", "paragraph_title")
                    and key and _key(b["content"]).startswith(key)), None)
-        caption = _plain(page["blocks"][at]["content"]) if at is not None else f["caption"]
+        lead = ""
+        if at is None and key:
+            m0 = CAPTION_IN.match(f["cap"]["text"].lstrip())
+            tag = _norm(m0.group(0)) if m0 else ""
+            for k, b in enumerate(blocks):
+                if b["type"] not in ("text", "paragraph_title"):
+                    continue
+                plain = _plain(b["content"])
+                m = next((x for x in CAPTION_IN.finditer(plain)
+                          if (tag and _norm(x.group(0)) == tag) or key in _norm(plain[x.start():])), None)
+                if m and _drawn_in(b, f["words"] | f["cap_words"]):
+                    at, lead = k, plain[m.start():]
+                    break
+        if at is not None:
+            parts = [lead or _plain(blocks[at]["content"])]
+            end = at + 1
+            cap_total = len(_words_of(f["caption"]))
+            while end < len(blocks) and blocks[end]["type"] == "text":
+                nxt = _plain(blocks[end]["content"])
+                nw = _words_plain(nxt)
+                pw = _words_plain(_join(parts))
+                if (not nw or CAPTION_AT.match(nxt) or TABLE_AT.match(nxt)
+                        or len(pw) >= cap_total + 4
+                        or sum(w in f["cap_words"] for w in nw) < 0.75 * len(nw)):
+                    break
+                parts.append(nxt)
+                end += 1
+            joined = _join(parts)
+            jw = _words_plain(joined)
+            caption = joined if jw and sum(w in f["cap_words"] for w in jw) >= 0.95 * len(jw) else f["caption"]
+        else:
+            caption = f["caption"]
         block = {"type": "image", "image_source": f"images/{img.name}", "bbox": box,
                  "captions": [{"content": caption, "bbox": [c[0] / W, (H - c[3]) / H, c[2] / W, (H - c[1]) / H]}]}
         if at is None:
-            page["blocks"].append(block)
+            blocks.append(block)
         else:
-            page["blocks"][at] = block
-        page["blocks"] = [b for b in page["blocks"] if not _drawn_in(b, f["words"])]
+            blocks[at:end] = [block]
+        page["blocks"] = [b for b in blocks if not _drawn_in(b, f["words"])]
 
 
 def read(file):
