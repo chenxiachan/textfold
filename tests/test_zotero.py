@@ -306,6 +306,52 @@ class ReadTest(Setup):
         got = {i["key"]: i["paper"] for i in zotero.items("users/0", "TPCLKEY2")}
         self.assertEqual(got, {"HTMLKEY2": "doc-0123456789abcdef", "ARXVKEY2": ""})
 
+    def test_relink_moves_zotero_link_and_applies_record_when_online_paper_falls_back_to_pdf(self):
+        from textfold import pdfdoc, server
+        pdf_bytes = PDF + b"%fallback\n"
+        pid = pdfdoc.pid_of(pdf_bytes)
+        d = self.data / "papers" / pid
+        d.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "meta.json").write_text(json.dumps({
+            "id": pid, "title": "PDF Title", "authors": [], "date": "", "doi": "", "abs_url": "",
+            "source": {"kind": "pdf", "name": "2201.11903.pdf"}, "label": "PDF · 2201.11903.pdf"}), encoding="utf-8")
+        got = zotero.read("users/0", "ARXVKEY2")
+        zotero.link("users/0", "ARXVKEY2", "2201.11903", got["title"], got["record"])
+        self.assertFalse(zotero.relink("9999.99999", pid))
+        jobs = server.Jobs.__new__(server.Jobs)
+        jobs.items, jobs.stops = {}, {}
+        jobs.pending = {}
+        jobs.submit = lambda ref, lang, force, attach=None: {"id": "j-next", "pid": store.resolve(ref)}
+        job = {"id": "j-1", "pid": "2201.11903", "lang": "en", "force": False}
+        with mock.patch.object(server.fetch, "urlread", return_value=(pdf_bytes, "https://arxiv.org/pdf/2201.11903", {})):
+            jobs._pdf_link(job, "https://arxiv.org/pdf/2201.11903")
+        self.assertEqual((job["status"], job["next"]), ("moved", "j-next"))
+        self.assertEqual(zotero.links()["users/0/ARXVKEY2"], pid)
+        m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+        self.assertEqual((m["title"], m["authors"], m["label"]), ("Chain of thought", ["Lovelace, Ada"], "Zotero · wei2022"))
+        self.assertEqual(m["zotero"], {"library": "users/0", "item": "ARXVKEY2", "citekey": "wei2022"})
+        self.assertEqual(zotero.citekeys()[pid], "wei2022")
+
+    def test_fallback_with_attached_pdf_keeps_zotero_link_for_storage(self):
+        from textfold import pdfdoc, server
+        pdf_bytes = PDF + b"%attach\n"
+        pid = pdfdoc.pid_of(pdf_bytes)
+        up = self.data / "uploads" / f"{pid}.pdf"
+        up.parent.mkdir(parents=True, exist_ok=True)
+        up.write_bytes(pdf_bytes)
+        self.addCleanup(up.unlink, True)
+        self.addCleanup(up.with_suffix(".json").unlink, True)
+        got = zotero.read("users/0", "ARXVKEY2")
+        zotero.link("users/0", "ARXVKEY2", "2201.11903", got["title"], got["record"])
+        jobs = server.Jobs.__new__(server.Jobs)
+        jobs.items, jobs.stops, jobs.pending = {}, {}, {}
+        job = {"id": "j-2", "pid": "2201.11903", "lang": "en", "attach": str(up), "name": "paper.pdf"}
+        with mock.patch.object(server.engine, "where", return_value=None), mock.patch.object(jobs, "read_pdf", return_value=None):
+            jobs._fallback(job)
+        self.assertEqual((job["status"], job["error"], job["upload"]), ("error", "needs-engine", pid))
+        self.assertEqual(zotero.links()["users/0/ARXVKEY2"], pid)
+
 
 class ServerTest(Setup):
     """The routes, on a server of its own with this test's settings and data folder (and no engine: HOME is theirs)."""
