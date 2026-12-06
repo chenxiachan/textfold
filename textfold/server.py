@@ -424,6 +424,7 @@ class Jobs:
             raise ValueError("not-pdf")
         shutil.rmtree(store.pdir(job["pid"]), ignore_errors=True)   # (only its address was there)
         pid = pdfdoc.pid_of(data)
+        zotero.relink(job["pid"], pid)
         name = Path(urllib.parse.urlparse(url).path).name or "document.pdf"
         f = store.DATA / "uploads" / f"{pid}.pdf"
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -443,6 +444,7 @@ class Jobs:
     def _fallback(self, job):
         file = Path(job["attach"])
         pid = file.stem
+        zotero.relink(job["pid"], pid)
         job.update(finished=time.time())
         if engine.where():
             nxt = self.convert(pid, file, job.get("name") or file.name, job["lang"])

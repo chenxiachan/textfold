@@ -290,6 +290,31 @@ def link(lib, key, pid, title, record=None):
         tmp.replace(f)
 
 
+def relink(old, new):
+    """When an online paper falls back to a PDF (old -> pdf-…), move every Zotero link on old onto new and apply its
+    record if new is already stored."""
+    if not old or not new or old == new:
+        return False
+    f = _links_file()
+    changed = False
+    with _lock:
+        try:
+            data = json.loads(store.read_text(f))
+        except (OSError, ValueError):
+            return False
+        for v in data.values() if isinstance(data, dict) else []:
+            if isinstance(v, dict) and v.get("paper") == old:
+                v["paper"] = new
+                changed = True
+        if changed:
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(f)
+    if changed:
+        apply(new)
+    return changed
+
+
 def apply(pid):
     """A document read from an item's own file (pdf-…, doc-…) given the item's record: its title, authors, date and DOI
     as Zotero has them, and its citekey as the name of its source. Called once the document is stored (pdfdoc.store_pdf),
