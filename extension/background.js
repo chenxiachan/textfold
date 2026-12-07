@@ -4,7 +4,7 @@
 // (activeTab): no page is read otherwise, and no port is opened on this computer. When TextFold cannot be reached
 // (not installed, too old to let this extension in, its helper gone), a page of the extension says what to do
 // (setup.html); its words, and the button's, are in the browser's language (_locales).
-importScripts('connect.js');   // (HOST, PROTOCOL, unreachable, reach: setup.html's too)
+if (typeof importScripts === 'function') importScripts('connect.js');   // (HOST, PROTOCOL, unreachable, reach: setup.html's too; Firefox runs it first)
 const READERS = ['vendor/defuddle/defuddle.js', 'vendor/readability/Readability.js', 'reader.js'];
 const say = (key, subs) => (chrome.i18n && chrome.i18n.getMessage(key, subs)) || key;
 // TextFold's errors the reader can do something about, in the reader's words; the rest as TextFold said them

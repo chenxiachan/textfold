@@ -135,7 +135,7 @@
                        site: r.site || '', words: words(text) };
     } catch (e) { out.errors.push(`defuddle: ${e && e.message}`); }
     try {
-      const r = new self.Readability(parsed()).parse();
+      const r = new Readability(parsed()).parse();   // (its script's own name: a content script's in Firefox, not self's)
       if (r) out.readability = { html: r.content || '', title: r.title || '', author: r.byline || '', words: words(r.textContent) };
     } catch (e) { out.errors.push(`readability: ${e && e.message}`); }
     return out;

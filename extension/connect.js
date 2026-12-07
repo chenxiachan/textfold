@@ -8,9 +8,9 @@ const PROTOCOL = 1;   // (textfold/capture.py's PROTOCOL: a TextFold that knows 
 // else null
 function unreachable(message) {
   const m = String(message || '');
-  if (/not found/i.test(m)) return 'missing';
+  if (/not found|no such native application/i.test(m)) return 'missing';
   if (/forbidden/i.test(m)) return 'forbidden';
-  if (/exited|communicating|failed to start/i.test(m)) return 'exited';
+  if (/exited|communicating|failed to start|unexpected error/i.test(m)) return 'exited';   // (Firefox's for a program that did not run: unexpected error)
   return null;
 }
 
