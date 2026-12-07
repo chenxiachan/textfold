@@ -51,7 +51,7 @@
 
   <article lang="en">
     <h1>Privacy policy: TextFold for the browser</h1>
-    <p class="date">Last updated October 28, 2026</p>
+    <p class="date">Last updated December 7, 2026</p>
     <p class="lead">TextFold for the browser is a button that sends the page you are reading to TextFold, the free program
       on your computer. This policy is about the extension. It is short because the extension has no server: it sends
       nothing over the internet.</p>
@@ -81,8 +81,18 @@
       provider's terms. With a model on your computer, the text stays on it.</p>
     <p>TextFold itself asks GitHub for its newest version from time to time; nothing of yours is sent.</p>
 
+    <h2>When you share a text by a link</h2>
+    <p>The app sends a text away only when you click <b>Share</b> on it. Then the page you chose (the text, with only
+      the highlights, notes, AI answers and original PDF you ticked) goes to TextFold's share server, which the developer
+      runs on Cloudflare, so that anyone with the link can open and download it. The page is not listed or indexed, and it
+      is deleted 14 days later, or as soon as you take the link down. To limit how many links one network makes in a day,
+      the server counts them under a salted hash of your network address, never the address itself, and deletes the
+      counts two days later. Cloudflare, which carries the requests, has its own
+      <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">privacy policy</a>.</p>
+
     <h2>What the developer receives</h2>
-    <p>Nothing. The developer of TextFold receives no data from the extension or from the app, and sells or shares none.
+    <p>Nothing from the extension, and from the app only the pages you share, as above. The developer does not read
+      shared pages, except one reported from its page to take it down, and sells or shares no data.
       The use of information received from the extension adheres to the
       <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq" rel="noopener">Chrome Web Store User Data Policy</a>,
       including the Limited Use requirements.</p>
@@ -101,7 +111,7 @@
 
   <article lang="zh-CN" id="zh">
     <h1>隐私政策：TextFold 浏览器扩展</h1>
-    <p class="date">最后更新：2026 年 10 月 28 日</p>
+    <p class="date">最后更新：2026 年 12 月 7 日</p>
     <p class="lead">TextFold 浏览器扩展是一个按钮，把你正在读的网页发给 TextFold，也就是你电脑上的免费软件。本政策只讲这个扩展。它很短，因为扩展没有服务器，不往互联网发送任何东西。</p>
 
     <h2>扩展读取什么，什么时候读取</h2>
@@ -120,8 +130,11 @@
     <p>TextFold 把网页存进你的文献库，也就是你电脑上的一个文件夹，你可以打开、移动和删除。网页的各层（从一屏看完的地图到每一个字）由你在 TextFold 设置里选的 AI 模型来写：可以是在你电脑上运行的模型，也可以是你用自己的账号或密钥接入的模型服务商。TextFold 正在运行时，会马上开始为新发来的网页写各层，网页的文字会发给你选的模型，适用该服务商的条款。用本机模型时，文字留在你的电脑上。</p>
     <p>TextFold 本身会不时向 GitHub 查询最新版本，不发送任何属于你的信息。</p>
 
+    <h2>用链接分享时</h2>
+    <p>只有你在软件里点 <b>分享</b> 时，软件才会把文本发出去。这时你选的页面（文本，以及你勾选的高光、笔记、AI 问答和原文 PDF）会上传到 TextFold 的分享服务器，让知道链接的人都能打开和下载。这台服务器由开发者在 Cloudflare 上运行。页面不公开列出，也不被搜索引擎收录，14 天后删除；你撤回链接时立即删除。为了限制一个网络每天能建多少链接，服务器用你网络地址加盐后的哈希来计数，从不保存地址本身，计数两天后删除。传送这些请求的 Cloudflare 有它自己的<a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">隐私政策</a>。</p>
+
     <h2>开发者收到什么</h2>
-    <p>什么也收不到。TextFold 的开发者不从扩展或软件收集任何数据，也不出售或分享任何数据。扩展对所获信息的使用遵守
+    <p>扩展不给开发者任何东西；软件只给你分享的页面，见上一节。开发者不看分享的页面，除非有人从页面上举报，需要下架；也不出售或分享任何数据。扩展对所获信息的使用遵守
       <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq" rel="noopener">Chrome 网上应用店用户数据政策</a>，包括其中的"有限使用"要求。</p>
 
     <h2>如何删除</h2>
