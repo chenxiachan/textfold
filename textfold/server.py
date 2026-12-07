@@ -104,6 +104,7 @@ keys live in ~/.textfold/settings.json (mode 600), never in the project folder, 
 import base64
 import hashlib
 import json
+import math
 import os
 import queue
 import re
@@ -121,7 +122,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, adapt, agents, bridges, build, corrections, engine, fetch, fold, ids, langs, library, llm, local, models, news, notes, office, pdf, pdfdoc, pdffigs, pdftext, pipeline, providers, record, store, zotero
+from . import __version__, adapt, agents, bridges, build, corrections, engine, fetch, fold, ids, langs, library, llm, local, models, news, notes, office, pdf, pdfdoc, pdffigs, pdftext, pipeline, providers, record, share, store, zotero
 
 STATIC = {"app.js": "text/javascript", "app.css": "text/css", "reader.js": "text/javascript",
           "reader.css": "text/css", "i18n.js": "text/javascript", "tutorial.js": "text/javascript", "webmcp.js": "text/javascript",
@@ -608,6 +609,55 @@ def assembled(pid, only=None):
     return doc
 
 
+def pdf_online(pid):
+    """Where the paper's PDF can be had on its site (arXiv, PubMed Central, a preprint server); None for a PDF read
+    from this computer, which is nowhere else."""
+    return pdf.where(pid) if pdf.has_source(pid) and not pid.startswith("pdf-") else None
+
+
+def mb(size):
+    """Megabytes as the share dialog says them: a tenth, rounded up (10.03 MB is over 10, and says so)."""
+    return math.ceil(size * 10 / 2**20) / 10
+
+
+def pdf_size(pid):
+    """The PDF the app keeps of the paper, for the share dialog: {mb, over (10 MB), open}; mb None when not fetched
+    yet. None for a paper that has none."""
+    if not pdf.has_source(pid):
+        return None
+    f = store.pdir(pid) / "source.pdf"
+    size = f.stat().st_size if f.exists() else None
+    return {"mb": mb(size) if size else None, "over": bool(size and size > share.MAX_PDF), "open": pdf_online(pid)}
+
+
+def saved_page(pid, lang, kinds, current, with_pdf):
+    """The paper as one file (Download, a link): its levels (in lang alone when current), the reader's notes of the kinds
+    chosen (hl, note, ask), its PDF and PDF.js to show it when with_pdf; without it, where its site has it, for the
+    reader's Original button. (html, the title it goes by)."""
+    kinds = {k for k in kinds if k in ("hl", "note", "ask")}
+    doc = assembled(pid, only=[lang] if current else None)
+    chosen = [n for n in notes.read(pid)["notes"] if notes.kind(n) in kinds]
+    saved = {"notes": chosen, "saved": uuid.uuid4().hex[:12], "lang": lang}
+    f = pdf.path(pid) if with_pdf else None
+    if f:   # the original beside it: the file, and PDF.js to show it
+        saved["pdf"] = base64.b64encode(f.read_bytes()).decode()
+        saved["pdfjs"] = {"lib": (build.VENDOR / "pdfjs" / "pdf.min.mjs").read_text(encoding="utf-8"),
+                          "worker": (build.VENDOR / "pdfjs" / "pdf.worker.min.mjs").read_text(encoding="utf-8"),
+                          # its decoders (a scanned page's pictures), by the names PDF.js asks for
+                          "wasm": {w.name: base64.b64encode(w.read_bytes()).decode()
+                                   for w in sorted((build.VENDOR / "pdfjs" / "wasm").glob("*.wasm"))}}
+        if pid.startswith("pdf-"):   # a converted PDF: its paragraphs' places on the pages
+            with RELAYOUT:
+                try:
+                    pdfdoc.relayout(pid)
+                except Exception:
+                    pass
+            saved["pdfmap"] = pdfdoc.place(pid)
+    elif pdf_online(pid):
+        saved["pdfOpen"] = pdf_online(pid)
+    return build.page(doc, app=False, saved=saved), doc["meta"].get("name") or doc["meta"]["title"]
+
+
 def reader_page(pid):
     layers = store.pdir(pid) / "layers"
     sig = tuple(sorted((f.name, f.stat().st_mtime) for f in layers.glob("*.json"))) if layers.exists() else ()
@@ -695,6 +745,9 @@ def make_handler(jobs):
                     return self.send(200, notes_page(jobs), "text/html; charset=utf-8")
                 if u.path == "/api/notes":
                     return self.json(record.everything(listed()))
+                if u.path == "/api/shares":   # the links made here that still open, of one text (?paper=) or all
+                    pid = (parse_qs(u.query).get("paper") or [""])[0]
+                    return self.json({"links": share.links(pid or None), "pdf": pdf_size(pid) if store.valid_id(pid) and (store.pdir(pid) / "meta.json").exists() else None})
                 if u.path == "/api/bridge":
                     return self.json(bridges.bridge_status(fresh=True))
                 if u.path == "/api/openrouter/minted":   # the app, waiting while the system browser authorises
@@ -991,33 +1044,29 @@ def make_handler(jobs):
                         return self.json({"error": str(e)}, 400)
                     PAGES.pop(pid, None)
                     return self.json(got)
-                if u.path == "/api/export":   # the paper as one file, saved by the reader for themself
+                if u.path in ("/api/export", "/api/share"):   # the paper as one file: saved by the reader, or shared by a link
                     pid, lang = str(body.get("paper") or ""), str(body.get("lang") or "")
                     if not store.valid_id(pid) or not (store.pdir(pid) / "meta.json").exists():
                         return self.json({"error": "no such paper"}, 404)
-                    lang = lang or store.text_lang(pid)
-                    kinds = {k for k in body.get("kinds") or [] if k in ("hl", "note", "ask")}
-                    doc = assembled(pid, only=[lang] if body.get("langs") == "current" else None)
-                    chosen = [n for n in notes.read(pid)["notes"] if notes.kind(n) in kinds]
-                    saved = {"notes": chosen, "saved": uuid.uuid4().hex[:12], "lang": lang}
-                    if body.get("pdf") and pdf.has_source(pid):   # the original beside it: the file, and PDF.js to show it
-                        f = pdf.path(pid)
-                        if f:
-                            saved["pdf"] = base64.b64encode(f.read_bytes()).decode()
-                            saved["pdfjs"] = {"lib": (build.VENDOR / "pdfjs" / "pdf.min.mjs").read_text(encoding="utf-8"),
-                                              "worker": (build.VENDOR / "pdfjs" / "pdf.worker.min.mjs").read_text(encoding="utf-8"),
-                                              # its decoders (a scanned page's pictures), by the names PDF.js asks for
-                                              "wasm": {w.name: base64.b64encode(w.read_bytes()).decode()
-                                                       for w in sorted((build.VENDOR / "pdfjs" / "wasm").glob("*.wasm"))}}
-                            if pid.startswith("pdf-"):   # a converted PDF: its paragraphs' places on the pages
-                                with RELAYOUT:
-                                    try:
-                                        pdfdoc.relayout(pid)
-                                    except Exception:
-                                        pass
-                                saved["pdfmap"] = pdfdoc.place(pid)
-                    html = build.page(doc, app=False, saved=saved)
-                    return self.send(200, html, "text/html; charset=utf-8")
+                    with_pdf, left = bool(body.get("pdf")) and pdf.has_source(pid), None
+                    if u.path == "/api/share":   # a PDF over 10 MB stays out; the page says where its site has it
+                        f = pdf.path(pid) if with_pdf else None
+                        if f and f.stat().st_size > share.MAX_PDF:
+                            with_pdf, left = False, {"mb": mb(f.stat().st_size), "open": pdf_online(pid)}
+                    html, title = saved_page(pid, lang or store.text_lang(pid), body.get("kinds") or [], body.get("langs") == "current", with_pdf)
+                    if u.path == "/api/export":
+                        return self.send(200, html, "text/html; charset=utf-8")
+                    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", str(body.get("name") or title)).strip()[:120] or pid
+                    try:
+                        made = share.create(pid, html, name, title)
+                    except share.Refused as e:
+                        return self.json({"error": e.what}, e.status)
+                    return self.json({**made, "pdf_left_out": left} if left else made)
+                if u.path == "/api/share/revoke":
+                    try:
+                        return self.json(share.revoke(str(body.get("id") or "")))
+                    except share.Refused as e:
+                        return self.json({"error": e.what}, e.status)
                 m = re.fullmatch(r"/api/pdf-figures/([\w.-]+)", u.path)   # the button under a drawing set out of place
                 if m and store.valid_id(m.group(1)) and (store.pdir(m.group(1)) / "meta.json").exists():
                     if body.get("back"):

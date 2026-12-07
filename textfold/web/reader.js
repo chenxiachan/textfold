@@ -3287,7 +3287,10 @@
   keepbtn.hidden = true;
   const savebtn = h('button', 'savebtn');   // the page as a file, or the notes alone: one place for every export
   savebtn.type = 'button';
-  npick.append(keepbtn, nbtn, savebtn, nmenu);
+  const shbtn = h('button', 'savebtn shbtn');   // the same file, as a link (the app's alone: its server puts it up)
+  shbtn.type = 'button';
+  shbtn.hidden = !D.app;
+  npick.append(keepbtn, nbtn, savebtn, shbtn, nmenu);
   keepbtn.addEventListener('click', () => {
     keepMine = !keepMine;
     store.set('dr-keep-mine', keepMine ? '1' : '0');
@@ -3316,6 +3319,8 @@
     nbtn.textContent = n ? `${t.n_notes} ${n}` : t.n_notes;
     savebtn.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7.5M5 7l3 3 3-3M3 12.5h10"/></svg><span>${esc(t.sv_save)}</span>`;
     savebtn.title = t.sv_title;
+    shbtn.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2.5M5 5.5l3-3 3 3M3.5 8.5v4h9v-4"/></svg><span>${esc(t.sh_share)}</span>`;
+    shbtn.title = t.sh_title;
     nbtn.classList.toggle('none', !n);
     keepbtn.hidden = !notes.some((x) => unitEl.has(x.anchor && x.anchor.unit) && !x.anchor.shown && (x.anchor.tokens || x.anchor.sents));   // (a mark on a written line is up there already)
     keepbtn.innerHTML = `<i></i>${esc(t.n_keep)}`;
@@ -3647,6 +3652,129 @@
   svdlg.addEventListener('click', (e) => { if (e.target === svdlg || e.target.closest('.sv-x, .sv-cancel')) svdlg.close(); });
   svdlg.addEventListener('submit', (e) => { e.preventDefault(); doSave(); });
   savebtn.addEventListener('click', (e) => { e.stopPropagation(); openSave(); });
+
+  // ── share: Save's whole text, the same file, put on TextFold's share server for 14 days (share.py). Anyone with
+  //    the link opens it and can download it, until its date or until it is taken down here ──
+  const shdlg = h('dialog', 'svdlg shdlg');
+  document.body.append(shdlg);
+  const SH_KEY = 'textfold.share';
+  const sh = { kinds: ['hl'], langs: 'current', pdf: false,   // (notes and answers only when chosen: they are the reader's own)
+    ...(() => { try { return JSON.parse(store.get(SH_KEY) || 'null'); } catch { return null; } })() };
+  let shLinks = [], shMade = null;   // this text's links that still open; the one just made
+  let shPdf = null;   // the original PDF as the app has it: {mb, over (10 MB), open (where else it can be had)}
+  const day = (iso) => new Date(iso).toLocaleDateString(ui, { year: 'numeric', month: 'long', day: 'numeric' });
+  // a PDF over 10 MB stays out of the link: said, and where the people shared with can get it (the "Original" button)
+  const pdfLeft = (p, t) => (p.open ? t.sh_pdf_big : t.sh_pdf_big_own).replace('{mb}', p.mb).replace('{btn}', t.compare);
+  async function openShare() {
+    nmenu.hidden = true;
+    shMade = null;
+    renderShare();
+    shdlg.showModal();
+    try {
+      const got = await (await fetch(`/api/shares?paper=${encodeURIComponent(D.meta.id)}`)).json();
+      shLinks = got.links || [];
+      shPdf = got.pdf || null;
+    } catch { shLinks = []; }
+    if (shdlg.open && !shMade && !shdlg.querySelector('.sv-busy')) renderShare();
+  }
+  function renderShare(err) {
+    const t = T[ui], counts = { hl: 0, note: 0, ask: 0 };
+    for (const n of notes) if (shown(n.anchor)) counts[kindOf(n)]++;
+    const row = (label, inner) => `<div class="sv-row"><div class="sv-l">${esc(label)}</div>${inner}</div>`;
+    const link = (x, fresh) => `<div class="sh-link${fresh ? ' fresh' : ''}" data-id="${esc(x.id)}"><input readonly value="${esc(x.url)}" aria-label="${esc(t.sh_link)}">` +
+      `<button type="button" class="sh-copy">${esc(t.sh_copy)}</button><button type="button" class="sh-down">${esc(t.sh_revoke)}</button>` +
+      `<em>${esc(t.sh_until.replace('{date}', day(x.expires)))}</em></div>`;
+    const others = shLinks.filter((x) => !shMade || x.id !== shMade.id);
+    const list = others.length ? row(t.sh_links, `<div class="sh-links">${others.map((x) => link(x)).join('')}</div>`) : '';
+    const head = `<div class="sv-head"><h2>${esc(t.sh_title)}</h2><button type="button" class="sv-x" aria-label="${esc(t.close)}">×</button></div>`;
+    const fail = err ? `<p class="sv-err">${esc(err)}</p>` : '';
+    if (shMade) {
+      const left = shMade.pdf_left_out ? `<p class="sh-note">${esc(pdfLeft(shMade.pdf_left_out, t))}</p>` : '';
+      shdlg.innerHTML = `<form method="dialog" class="sv-form">${head}${row(t.sh_link, `<div>${link(shMade, true)}${left}</div>`)}${list}${fail}
+        <div class="sv-acts"><button type="submit" class="sv-go">${esc(t.sh_done)}</button></div></form>`;
+      return;
+    }
+    const radio = (name, value, label) => `<label class="sv-opt"><input type="radio" name="${name}" value="${value}"` +
+      `${String(sh[name]) === String(value) ? ' checked' : ''}><span><b>${esc(label)}</b></span></label>`;
+    const box = (k, label) => `<label class="sv-box${counts[k] ? '' : ' off'}"><input type="checkbox" name="kind" value="${k}"` +
+      `${sh.kinds.includes(k) && counts[k] ? ' checked' : ''}${counts[k] ? '' : ' disabled'}><span>${esc(label)}</span><i>${counts[k]}</i></label>`;
+    const over = !!(shPdf && shPdf.over);
+    const withPdf = PDF_OK ? `<label class="sv-box sv-para${over ? ' off' : ''}"><input type="checkbox" name="pdf"${sh.pdf && !over ? ' checked' : ''}${over ? ' disabled' : ''}><span>${esc(t.sh_pdfin)}</span></label>` : '';
+    const left = PDF_OK && over ? `<p class="sh-note">${esc(pdfLeft(shPdf, t))}</p>` : '';
+    shdlg.innerHTML = `<form method="dialog" class="sv-form">${head}
+      ${row(t.sv_incl, `<div><div class="sv-boxes">${box('hl', t.sv_hl)}${box('note', t.sv_notes)}${box('ask', t.sv_asks)}${withPdf}</div>${left}</div>`)}
+      ${AVAIL.length > 1 ? row(t.sv_langs, `<div class="sv-opts sv-fmts">${radio('langs', 'current', t.sv_lang_cur.replace('{lang}', nameOf(lang)))}${radio('langs', 'all', t.sv_lang_all.replace('{n}', AVAIL.length))}</div>`) : ''}
+      ${row(t.sh_days, `<p class="sh-life">${esc(t.sh_life)}</p>`)}
+      ${list}
+      <p class="sv-lic">${esc(t.sh_where)} ${esc(t.sv_lic)}</p>${fail}
+      <div class="sv-acts"><button type="button" class="sv-cancel">${esc(t.cancel)}</button><button type="submit" class="sv-go">${esc(t.sh_go)}</button></div>
+    </form>`;
+  }
+  shdlg.addEventListener('change', () => {
+    const f = shdlg.querySelector('form');
+    if (!f || shMade) return;
+    const off = sh.kinds.filter((k) => { const x = f.querySelector(`input[name="kind"][value="${k}"]`); return x && x.disabled; });   // kept for a text that has them
+    sh.kinds = [...new Set([...[...f.querySelectorAll('input[name="kind"]:checked')].map((x) => x.value), ...off])];
+    if (f.elements.langs) sh.langs = f.elements.langs.value;
+    if (f.elements.pdf && !f.elements.pdf.disabled) sh.pdf = f.elements.pdf.checked;   // (kept for a smaller PDF)
+    store.set(SH_KEY, JSON.stringify(sh));
+  });
+  shdlg.addEventListener('focusin', (e) => { if (e.target.matches('.sh-link input')) e.target.select(); });
+  shdlg.addEventListener('click', async (e) => {
+    if (e.target === shdlg || e.target.closest('.sv-x, .sv-cancel')) { shdlg.close(); return; }
+    const at = e.target.closest('.sh-link'), t = T[ui];
+    const x = at && [shMade, ...shLinks].find((y) => y && y.id === at.dataset.id);
+    if (!x) return;
+    const b = e.target.closest('button');
+    if (b && b.matches('.sh-copy')) {
+      try { await navigator.clipboard.writeText(x.url); } catch { at.querySelector('input').select(); document.execCommand('copy'); }
+      b.textContent = t.sh_copied;
+      setTimeout(() => { b.textContent = T[ui].sh_copy; }, 1600);
+    } else if (b && b.matches('.sh-down')) {
+      b.disabled = true;
+      const r = await fetch('/api/share/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: x.id }) }).catch(() => null);
+      if (!r || !r.ok) { b.disabled = false; renderShare(t.sh_offline); return; }
+      shLinks = shLinks.filter((y) => y.id !== x.id);
+      if (shMade && shMade.id === x.id) shMade = null;
+      renderShare();
+    }
+  });
+  shdlg.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (shMade) { shdlg.close(); return; }
+    const t = T[ui];
+    working(shdlg, t.sh_working);
+    try {
+      const r = await fetch('/api/share', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paper: D.meta.id, lang, langs: sh.langs === 'all' ? 'all' : 'current', kinds: sh.kinds, pdf: !!sh.pdf && PDF_OK && !(shPdf && shPdf.over), name: fileName() }) });
+      const got = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(got.error || String(r.status));
+      shMade = got;
+      shLinks = [got, ...shLinks];
+      renderShare();
+      const made = shdlg.querySelector('.sh-link.fresh input');
+      if (made) made.focus();
+    } catch (x) {
+      const why = { 'too-big': t.sh_too_big, limit: t.sh_limit, offline: t.sh_offline, 'bad-answer': t.sh_offline, 'old-version': t.sh_update, 'not-release': t.sh_not_release }[x.message];
+      renderShare(why || t.sh_failed.replace('{e}', x.message));
+    }
+  });
+  shbtn.addEventListener('click', (e) => { e.stopPropagation(); openShare(); });
+
+  // a page shown inside another (a link shared from TextFold: the share server's page around it, share/worker): a link
+  // out of the text opens in a new tab, since the frame stays the shared text (the server's page lets nothing else in it)
+  if (window.top !== window) {
+    document.addEventListener('click', (e) => {
+      const a = !e.defaultPrevented && e.target.closest && e.target.closest('a[href]');
+      if (!a || a.target) return;
+      let u;
+      try { u = new URL(a.href, location.href); } catch { return; }
+      if (!/^https?:$/.test(u.protocol) || u.origin === location.origin) return;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+    });
+  }
+
   // where a file goes, the reader chooses: the app's own save dialog, or the browser's (Chrome's file picker); a browser
   // without one keeps it in its downloads. make() gives the file's text (a picture: a Blob) once the place is chosen;
   // null when cancelled
@@ -3674,10 +3802,10 @@
     return name;
   }
   // while a file is made (seconds, for a whole text with its PDF): the mark folding and unfolding, in place of the buttons
-  function working() {
-    const acts = svdlg.querySelector('.sv-acts');
+  function working(dlg = svdlg, text = T[ui].sv_working) {
+    const acts = dlg.querySelector('.sv-acts');
     if (acts) acts.innerHTML = `<div class="sv-busy" role="status"><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="b1" x="2" y="3" width="16" height="2.4" rx="1.2"/>` +
-      `<rect class="b2" x="2" y="8.8" width="11" height="2.4" rx="1.2"/><rect class="b3" x="2" y="14.6" width="5" height="2.4" rx="1.2"/></svg><span>${esc(T[ui].sv_working)}</span></div>`;
+      `<rect class="b2" x="2" y="8.8" width="11" height="2.4" rx="1.2"/><rect class="b3" x="2" y="14.6" width="5" height="2.4" rx="1.2"/></svg><span>${esc(text)}</span></div>`;
   }
   function doSave() {   // (no wait before the file picker: it opens only on the click itself)
     const t = T[ui], kinds = new Set(sv.kinds), name = fileName(), para = sv.para;
@@ -3816,6 +3944,7 @@ math { font-size: 1.05em; }
   //    paragraph ──
   const PDF_OK = (!!D.app && /^(\d{4}\.\d{4,5}|pmc\d+|ppr\d+|(biorxiv|medrxiv)-[0-9.]+|pdf-[0-9a-f]{16})$/.test(D.meta.id))   // (pdf.has_source)
     || !!(D.pdf && D.pdfjs)   // a saved page that carries its PDF, and PDF.js to show it
+    || !!D.pdfOpen   // a saved page without it: where its site has it (the pane says so, with the link)
     || !!D.pdfAt;   // a gallery's page: the PDF and PDF.js beside it, on the same host
   const CMP_KEY = 'pf-compare';
   // the pane's width: dragged at its right edge (or with the arrow keys there) and kept for next time, the reader's place
@@ -3955,6 +4084,20 @@ math { font-size: 1.05em; }
     });
     loadPdf(pane);
   }
+  // PDF.js in a saved page runs from the page's data. A page shared by a link runs only TextFold's own scripts (the share
+  // server lets them run by their hashes, share.py), and this one runs PDF.js only when it is the one TextFold carries,
+  // so a page made to look like a saved one runs nothing of its own here either (tests/test_share.py keeps the hashes)
+  const PDFJS_SHA = { lib: 'V0VsjgyB5GvjEXS0me938rn17kbQRBK6YnMgo2dV1MI=', worker: 'lTY1nxuDZ4UNSFcxyh1eRcFZp7egkSMl5TmTeqIc6xg=',
+    wasm: { 'jbig2.wasm': 'Rm9FwqYaaYFS+1QAwn5W/yzrc9y3H94/w2alAjCOqrA=', 'openjpeg.wasm': 'leUAJZevCCQASqV7GQD+AZcV2zieN2QLHlg5XkLwDMU=',
+      'qcms_bg.wasm': 'Zj2GEm1fX8scYUkPlDU+KoN1ZguMVJirPrq1o0sIgA4=' } };
+  async function ownPdfjs(p, bytes) {
+    if (!(window.crypto && crypto.subtle)) return;   // (not served over https: no share server in between)
+    const sha = async (b) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', b))));
+    const text = (s) => new TextEncoder().encode(String(s));
+    const same = [await sha(text(p.lib)) === PDFJS_SHA.lib, await sha(text(p.worker)) === PDFJS_SHA.worker,
+      ...await Promise.all(Object.entries(p.wasm || {}).map(async ([n, b]) => PDFJS_SHA.wasm[n] === await sha(bytes(b))))];
+    if (!same.every(Boolean)) throw new Error('not the PDF.js TextFold carries');
+  }
   async function loadPdf(pane) {
     const msg = h('div', 'pp-msg');
     msg.textContent = T[ui].pdf_loading;
@@ -3965,6 +4108,7 @@ math { font-size: 1.05em; }
       let lib, data, wasm;
       const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       if (D.pdf && D.pdfjs) {   // a saved page: PDF.js, its decoders and the file from inside it
+        await ownPdfjs(D.pdfjs, bytes);
         const js = (text) => URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
         lib = await import(js(D.pdfjs.lib));
         lib.GlobalWorkerOptions.workerSrc = js(D.pdfjs.worker);
@@ -3974,6 +4118,8 @@ math { font-size: 1.05em; }
           if (kind !== 'wasmUrl' || !inPage[filename]) throw new Error(`not in this page: ${filename}`);
           return bytes(inPage[filename]);
         } } };
+      } else if (D.pdfOpen && !D.app) {   // a saved page without its PDF (left out, or over 10 MB in a link)
+        throw Object.assign(new Error('not in the page'), { open: D.pdfOpen, left: true });
       } else if (D.pdfAt) {   // a gallery's page: the file and PDF.js next to it
         const at = (p) => new URL(p, location.href).href;
         lib = await import(at(`${D.pdfAt.pdfjs}pdf.min.mjs`));
@@ -4005,13 +4151,13 @@ math { font-size: 1.05em; }
       cmp.follow = null;
       followNow();
     } catch (e) {
-      if (cmp && cmp.pane === pane) offerPdf(msg, e.open);
+      if (cmp && cmp.pane === pane) offerPdf(msg, e.open, e.left);
     }
   }
   // none to show: where to open it, and a place to drop it once downloaded
-  function offerPdf(msg, open) {
+  function offerPdf(msg, open, left) {
     const t = T[ui];
-    msg.replaceChildren(h('p', null, esc(open ? t.pdf_none : t.pdf_error)));
+    msg.replaceChildren(h('p', null, esc(left ? t.pdf_left_out : open ? t.pdf_none : t.pdf_error)));
     if (open) {
       const a = h('a', null, `${esc(t.pdf_open)} ↗`);
       a.href = open; a.target = '_blank'; a.rel = 'noopener';

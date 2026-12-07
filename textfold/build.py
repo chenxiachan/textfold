@@ -51,15 +51,24 @@ def fonts_head(base=None, math=False):
                                  for f in faces) + "</style>"
 
 
+# The scripts a page saved as one file carries inside it, each as it is written there. A page shared by a link runs
+# these and nothing else (share.hashes: the share server lets a script run by its hash)
+INSIDE = {
+    "i18n": lambda: (WEB / "i18n.js").read_text(encoding="utf-8"),
+    "reader": lambda: (WEB / "reader.js").read_text(encoding="utf-8"),
+    "katex": lambda: (VENDOR / "katex" / "katex.min.js").read_text(encoding="utf-8"),
+    "mermaid": lambda: (VENDOR / "mermaid" / "mermaid.min.js").read_text(encoding="utf-8").replace("</script", "<\\/script"),
+}
+
+
 def _katex_inside():
     css = re.sub(r"url\((fonts/[\w-]+\.woff2)\)", lambda u: _data(VENDOR / "katex" / u.group(1), "font/woff2"),
                  (VENDOR / "katex" / "katex.min.css").read_text(encoding="utf-8"))
-    return f'<style id="katex-css">{css}</style><script>{(VENDOR / "katex" / "katex.min.js").read_text(encoding="utf-8")}</script>'
+    return f'<style id="katex-css">{css}</style><script>{INSIDE["katex"]()}</script>'
 
 
 def _mermaid_inside():
-    js = (VENDOR / "mermaid" / "mermaid.min.js").read_text(encoding="utf-8").replace("</script", "<\\/script")
-    return f"<script>{js}</script>"
+    return f"<script>{INSIDE['mermaid']()}</script>"
 
 
 def _has_diagram(doc):
@@ -158,7 +167,7 @@ def page(doc, app=False, assets=None, saved=None, pdf=None):
             head += _katex_beside(katex)
     else:
         head = fonts_head(assets, _mathml(doc)) + f"<style>{(WEB / 'reader.css').read_text(encoding='utf-8')}</style>"
-        scripts = f"<script>{(WEB / 'i18n.js').read_text(encoding='utf-8')}</script><script>{(WEB / 'reader.js').read_text(encoding='utf-8')}</script>"
+        scripts = f"<script>{INSIDE['i18n']()}</script><script>{INSIDE['reader']()}</script>"
         side, cls, katex = "", "static", (assets + "katex/") if assets else None
         mermaid = (assets + "mermaid/") if assets else None
         if not assets and (_has_tex(doc) or _drawn_tex(doc) or (saved and saved.get("notes"))):   # (an answer's formulas need it too)

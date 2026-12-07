@@ -139,10 +139,18 @@ jobs:
         with:
           name: textfold-mac-update
           path: latest-mac.yml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The scripts a page shared by a link may run (the share server reads them from the release, share/worker)
+        run: |
+          python -m pip install -q -r requirements.txt
+          python -m textfold.share hashes > share-hashes.json
+          cat share-hashes.json
       - name: The release, once every system's app is in it
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          gh release upload "$TAG" latest-mac.yml -R "$REPO" --clobber
+          gh release upload "$TAG" latest-mac.yml share-hashes.json -R "$REPO" --clobber
           gh release edit "$TAG" -R "$REPO" --draft=false --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

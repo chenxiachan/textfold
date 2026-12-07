@@ -1,0 +1,28 @@
+# TextFold's share links (see DEPLOY.md). SALT is a secret: `npx wrangler secret put SALT`, never in this file.
+name = "textfold-share"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "SHARES"
+bucket_name = "textfold-share"
+
+# the day's counts (src/index.js, Limits): one object a day, kept in SQLite (the free plan's kind)
+[[durable_objects.bindings]]
+name = "LIMITS"
+class_name = "Limits"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limits"]
+
+[vars]
+MAX_BYTES = "26214400"   # the whole file as sent (gzipped by the app), 25 MiB (the app keeps the PDF in it to 10 MB)
+PER_IP_DAY = "20"        # links a day from one address (an IPv6 address: its /64)
+GLOBAL_DAY = "200"       # links a day from everyone together
+GLOBAL_BYTES_DAY = "524288000"   # 500 MiB a day from everyone: kept 14 days, at most 7 GiB, within R2's free 10 GB
+HASHES_BASE = "https://github.com/chenxiachan/textfold/releases/download/v"
+# MIN_VERSION = "0.10.59"   # files from an older app are refused, and those already shared are no longer shown
+# a Report link in the bar (https: or mailto:); {link} becomes the link reported: a new issue on GitHub, filled in
+REPORT_URL = "https://github.com/chenxiachan/textfold/issues/new?title=Report%20a%20shared%20link&body=Link%3A%20{link}%0A%0AWhat%20is%20wrong%20with%20it%3A%0A"
