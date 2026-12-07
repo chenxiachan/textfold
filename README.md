@@ -9,7 +9,8 @@
   <img src="https://raw.githubusercontent.com/chenxiachan/textfold/main/docs/assets/banner.webp" width="880" alt="Fold it, instead of summarizing it. AI decides what each level leaves out. Every paragraph opens back to the author's words. What TextFold reads: arXiv, PubMed Central, bioRxiv, medRxiv, Wikipedia, GitHub READMEs, any web page, PDF, Word, PowerPoint, Excel, EPUB, HTML, pictures, Markdown, text, CSV and an agent's replies, folded from the full text down to a few words">
 </picture>
 
-🚀 **New: [TextFold in your browser](#works-in-your-browser)!** One click on the browser extension transfers the page you are reading to TextFold. **[Add it from the Chrome Web Store →](https://chromewebstore.google.com/detail/textfold/lkfemlafmabkdjedldmjebdpccdaeglf)**<br>
+🔗 **New: [share a text by a link](#share-by-a-link)!** The people you send it to fold it in their browser, on a phone too, with no TextFold of their own.<br>
+🚀 **[TextFold in your browser](#works-in-your-browser):** one click on the browser extension transfers the page you are reading to TextFold. **[Add it from the Chrome Web Store →](https://chromewebstore.google.com/detail/textfold/lkfemlafmabkdjedldmjebdpccdaeglf)**<br>
 For Chrome · Edge · Brave
 
 <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-6B5CE7?style=flat-square">
@@ -48,9 +49,23 @@ Your agent writes more than you have time to read. A [Claude Code mod](https://c
 
 <img src="https://raw.githubusercontent.com/chenxiachan/textfold/main/docs/assets/textfold.gif" width="880" alt="A reply in Claude Code folding from the full text to two sentences a paragraph, then one, and back, one key at a time">
 
+<a name="share-by-a-link"></a>
+
+## 🔗 New feature: Share by a link
+
+Click **Share** on the reading page and TextFold makes a link to the text. Whoever opens it, in any browser and on a phone too, folds it level by level as you do, with no TextFold of their own.
+
+<img src="https://raw.githubusercontent.com/chenxiachan/textfold/main/docs/assets/share.gif" width="760" alt="Share on a paper's reading page, the link made, then the link opened on a phone, folded at two levels">
+
+- **You choose what goes with it:** your highlights by default; notes, AI answers and the original PDF (up to 10 MB) only when you tick them.
+- **For 14 days:** then the link expires and the page is deleted. You can take it down before then, in the same dialog.
+- **Theirs to keep:** they can download the whole text as one file and read it offline.
+
+It needs TextFold 0.10.59 or later, the app or the Python package. The page goes to TextFold's share server and nowhere else, and it is not listed or indexed ([privacy policy](https://chenxiachan.github.io/textfold/privacy.html)). Share only what the original's license lets you share.
+
 <a name="works-in-your-browser"></a>
 
-## 🚀 New feature: Works in your browser
+## 🚀 Works in your browser
 
 A button for Chrome, Edge and Brave sends the page you are reading to TextFold as you see it: signed in, past a paywall you pay for, drawn by the page's scripts. The browser finds its article the way reading views do, with its headings, figures, formulas and footnotes, and TextFold folds it. With TextFold open, its reader opens beside the page. Firefox is not supported yet.
 
@@ -80,6 +95,7 @@ The button reads a page only when you click it, and hands it to TextFold on this
 - **Beside the original.** Open a paper's or a PDF's own pages next to the text, each paragraph shown where it stands on its page.
 - **Ask AI about exactly what you read.** Select a passage, or ask about the whole text: the short answer comes first, and each point links to the paragraph it rests on. With **Look it up on the web**, an agent on your computer searches the web too.
 - **Notes that zoom with the text.** Highlight and write in the margin; what you marked stays as you zoom out, and is saved with the page.
+- **Share it by a link.** Whoever you send it to folds it in their browser, with the passages you marked. [More ↑](#share-by-a-link)
 
 - **Your language.** Read in many languages, translated sentence by sentence, with every formula as typeset. A document's own levels are written in its own language.
 
@@ -301,17 +317,21 @@ An agent in a browser that offers WebMCP, a draft web standard (tried in Codex's
 python3 -m textfold export 2512.23916
 ```
 
-TextFold is a tool, and its license covers its code. When you share a file, follow the terms of the original text, shown under its title.
+**Share**, beside **Save**, puts the same page up as a link for 14 days. [Share by a link ↑](#share-by-a-link)
+
+TextFold is a tool, and its license covers its code. When you share a file or a link, follow the terms of the original text, shown under its title.
 
 ## What's new
 
+- **December 7, 2026:** share a text by a link.
 - **November 6, 2026:** your notes in one place, and recaps of them (beta); the original PDF zooms.
 - **November 2, 2026:** fix a PDF's text where you read it, and see what changed.
 - **October 30, 2026:** agents of your own, the PDF engine where you choose, and long PDFs keep their levels.
-- **October 28, 2026:** a button in your browser.
 
 <details>
 <summary>Each update in full, and earlier ones</summary>
+
+- **December 7, 2026: share a text by a link.** Click **Share** on the reading page and TextFold makes a link to the text: anyone opens it in a browser, on a phone too, and folds it level by level, with no TextFold of their own. Your highlights go with it by default; notes, AI answers and the original PDF (up to 10 MB) only when you tick them. The link lasts 14 days, and you can take it down before then. A figure's caption in a PDF is now read whole, and a paper from Zotero read from its PDF keeps its link to the item. Thanks to [@ymt200120](https://github.com/ymt200120). [Share by a link ↑](#share-by-a-link)
 
 - **November 6, 2026: your notes in one place, and recaps of them (beta); the original PDF zooms.** **Notes**, at the bottom of the sidebar, gathers every highlight, note and question from all your texts, by text or on a calendar: pick a day or a month, or drag across a stretch of days, months apart if you like. The notes picked can be summarized as **A recap, text by text**, **Themes across texts** or **A paragraph for your paper**, or **+ Your own way**, a template you write once and use with one click; or ask them a question. What is written is a document of your library, in **Reading records**, shown in the sidebar while it is written, every sentence linking to the note or the section of the text it rests on, and it exports to Obsidian. **Export the notes as they are** takes the notes themselves, with no model. Beside the text, the original PDF zooms: **−** and **+** at its top, ⌘ or Ctrl and the wheel, or a pinch.
 - **November 2, 2026: fix a PDF's text where you read it, and see what changed.** Select the words a conversion got wrong and choose **Edit text**: the text opens at those words, and once it is saved only the sections you changed are generated again, your notes where they were. **Save only** keeps an edit without asking the model, so you can fix several places and generate once, from **Edited · Regenerate** in the top bar. **Edit history** marks every change on the page, words added underlined and words removed struck through: go from one to the next, undo one or edit it again, and regenerating accepts them all. After an update, TextFold now says what is new in it. The argument links of a very long text are asked for in parts, and a reply left half written when TextFold was stopped is asked for again rather than read. Thanks to [@Raing5Days](https://github.com/Raing5Days) and [@HamiltonZeng](https://github.com/HamiltonZeng).
@@ -386,6 +406,8 @@ TextFold is a tool, and its license covers its code. When you share a file, foll
 <a href="https://github.com/SockingPanda" title="@SockingPanda"><img src="https://github.com/SockingPanda.png?size=80" width="40" height="40" alt="@SockingPanda" /></a>
 <a href="https://github.com/Ekuboh" title="@Ekuboh"><img src="https://github.com/Ekuboh.png?size=80" width="40" height="40" alt="@Ekuboh" /></a>
 <a href="https://github.com/zervm" title="@zervm"><img src="https://github.com/zervm.png?size=80" width="40" height="40" alt="@zervm" /></a>
+<a href="https://github.com/ymt200120" title="@ymt200120"><img src="https://github.com/ymt200120.png?size=80" width="40" height="40" alt="@ymt200120" /></a>
+<a href="https://github.com/NathanJGaul" title="@NathanJGaul"><img src="https://github.com/NathanJGaul.png?size=80" width="40" height="40" alt="@NathanJGaul" /></a>
 
 Contributions are welcome: start with [CONTRIBUTING.md](https://github.com/chenxiachan/textfold/blob/main/CONTRIBUTING.md).
 

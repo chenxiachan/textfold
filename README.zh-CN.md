@@ -9,7 +9,8 @@
   <img src="https://raw.githubusercontent.com/chenxiachan/textfold/main/docs/assets/banner-zh.webp" width="880" alt="折叠，而不是摘要。AI 决定每一层省略什么；每一段都能展开回作者的原话。 TextFold 能读的：arXiv、PubMed Central、bioRxiv、medRxiv、维基百科、GitHub README、任意网页、PDF、Word、PowerPoint、Excel、EPUB、HTML、图片、Markdown、纯文本、CSV，以及 agent 的回答，从全文一路折到几个词">
 </picture>
 
-🚀 **新功能：[在浏览器里用 TextFold](#在浏览器里用)！** 点一下浏览器扩展，就把正在读的网页传给 TextFold。**[从 Chrome 网上应用店添加 →](https://chromewebstore.google.com/detail/textfold/lkfemlafmabkdjedldmjebdpccdaeglf)**<br>
+🔗 **新功能：[用链接分享](#用链接分享)！** 对方不用安装 TextFold，在浏览器里打开就能折叠阅读，手机上也可以。<br>
+🚀 **[在浏览器里用 TextFold](#在浏览器里用)：** 点一下浏览器扩展，就把正在读的网页传给 TextFold。**[从 Chrome 网上应用店添加 →](https://chromewebstore.google.com/detail/textfold/lkfemlafmabkdjedldmjebdpccdaeglf)**<br>
 支持 Chrome · Edge · Brave
 
 <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-6B5CE7?style=flat-square">
@@ -48,9 +49,23 @@ Agent 写的，总比你有空读的多。一个 [Claude Code mod](https://code.
 
 <img src="https://raw.githubusercontent.com/chenxiachan/textfold/main/docs/assets/textfold.gif" width="880" alt="Claude Code 里的一条回答从全文折到每段两句，再折到一句，然后展开回来，每次按一个键">
 
+<a name="用链接分享"></a>
+
+## 🔗 新功能：用链接分享
+
+在阅读页点 **分享**，TextFold 会为这篇生成一个链接。对方不用安装 TextFold，在任何浏览器里打开都能像你一样逐层折叠阅读，手机上也可以。
+
+<img src="https://raw.githubusercontent.com/chenxiachan/textfold/main/docs/assets/share.gif" width="760" alt="在一篇论文的阅读页点分享，生成链接，再在手机上打开这个链接，在两个层级之间折叠">
+
+- **你来决定带什么：** 默认只带高光；笔记、AI 问答和原文 PDF（10 MB 以内）要你自己勾选。
+- **14 天有效：** 到期后链接失效，页面随之删除。在此之前也可以在同一个对话框里随时撤回。
+- **对方可以留一份：** 能把整篇下载成一个文件，离线也能读。
+
+需要 TextFold 0.10.59 或更新版本，App 和 Python 包都可以。页面只传到 TextFold 的分享服务器，不传给别处，不公开列出，也不会被搜索引擎收录（[隐私政策](https://chenxiachan.github.io/textfold/privacy.html#zh)）。请只分享原文许可允许分享的内容。
+
 <a name="在浏览器里用"></a>
 
-## 🚀 新功能：在浏览器里用
+## 🚀 在浏览器里用
 
 Chrome、Edge 和 Brave 上的一个按钮，把你正在读的网页按你看到的样子发给 TextFold：登录后的、你付费订阅的、由网页脚本画出来的内容都一样。浏览器像阅读模式那样找出正文，保留标题、图、公式和脚注，再由 TextFold 折叠。TextFold 开着时，阅读器会在网页旁边打开。暂不支持 Firefox。
 
@@ -80,6 +95,7 @@ Chrome、Edge 和 Brave 上的一个按钮，把你正在读的网页按你看�
 - **对照原文。** 论文或 PDF 的原页可以放在旁边，读到哪一段，就标出它在原页上的位置。
 - **针对内容问 AI。** 选中一段，或者就全文提问：先给简短的答案，每一条都链接到它依据的段落。打开 **上网查找**，本机的 Agent 也会上网搜索。
 - **笔记跟着缩放。** 在页边高光、写笔记，缩小时标过的内容依然在，也会和整页一起保存。
+- **用链接分享。** 对方在浏览器里就能折叠阅读，你标出的段落也一起带上。[详见 ↑](#用链接分享)
 
 - **用你的语言读。** 支持多种语言，逐句翻译，公式保持原样。文档自己的各层级用它本身的语言写。
 
@@ -301,17 +317,21 @@ python3 -m textfold get report.pdf --json                       # 整份文档�
 python3 -m textfold export 2512.23916
 ```
 
-TextFold 只是一个工具，它的许可证只管代码。分享文件时，请遵守原文的许可条款，它标在每篇的标题下方。
+**保存** 旁边的 **分享** 把同样的一页放到网上，生成一个 14 天有效的链接。[用链接分享 ↑](#用链接分享)
+
+TextFold 只是一个工具，它的许可证只管代码。分享文件或链接时，请遵守原文的许可条款，它标在每篇的标题下方。
 
 ## 最新
 
+- **2026 年 12 月 7 日：** 用链接分享。
 - **2026 年 11 月 6 日：** 笔记集中管理，还能帮你回顾（测试版）；原文 PDF 可以缩放。
 - **2026 年 11 月 2 日：** 在阅读的地方改正 PDF 的文字，改了哪里一看就知道。
 - **2026 年 10 月 30 日：** 自己添加的 Agent，PDF 引擎装在你选的地方，长 PDF 保住各层。
-- **2026 年 10 月 28 日：** 浏览器里的按钮。
 
 <details>
 <summary>每条的完整内容，以及更早的更新</summary>
+
+- **2026 年 12 月 7 日：用链接分享。** 在阅读页点 **分享**，TextFold 会为这篇生成一个链接：对方不用安装 TextFold，在浏览器里打开就能逐层折叠阅读，手机上也可以。默认只带你的高光；笔记、AI 问答和原文 PDF（10 MB 以内）要你自己勾选。链接 14 天有效，在此之前可以随时撤回。另外，PDF 里图的说明文字现在能完整读出来；从 Zotero 打开、改从 PDF 读的论文仍和 Zotero 条目连在一起。感谢 [@ymt200120](https://github.com/ymt200120)。[用链接分享 ↑](#用链接分享)
 
 - **2026 年 11 月 6 日：笔记集中管理，还能帮你回顾（测试版）；原文 PDF 可以缩放。** 侧栏底部的 **笔记** 汇总了你在所有文本里的高光、批注和提问，可以按文章看，也可以在日历上看：点一天、点一个月，或者拖出一段日子，跨几个月也行。选好的笔记可以总结成 **逐篇回顾**、**按主题归纳** 或 **论文里的一段**，也可以点 **＋ 自定义总结方式** 写一个自己的模板，以后一键使用；还可以直接向它们提问。写出来的是资料库 **阅读记录** 里的一篇文档，写的过程中侧栏里就能看到，每句话都链到它依据的笔记或原文的节，也能导出到 Obsidian。**导出原始笔记** 把笔记本身原样导出，不需要模型。和原文对照着读时，PDF 可以缩放：点上方的 **−** 和 **+**，或者按住 ⌘ 或 Ctrl 滚动滚轮，或者双指捏合。
 - **2026 年 11 月 2 日：在阅读的地方改正 PDF 的文字，改了哪里一看就知道。** 选中转换读错的字，点 **修改原文**，文字会在这几个字的位置打开；保存后只重新生成改过的章节，笔记留在原处。**仅保存** 只保存修改、不调用模型，几处都改完后，点顶栏的 **已修改 · 重新生成** 一次生成。**修改记录** 把每处修改标在文章里：新加的字有下划线，删掉的字被划掉；可以逐处跳转、撤销或再改，重新生成就是全部接受。更新之后，TextFold 会告诉你这一版有什么新内容。很长的文本分几段请求论证连线；生成被中断时写了一半的回复，下次会重新请求，不再读那半份。感谢 [@Raing5Days](https://github.com/Raing5Days) 和 [@HamiltonZeng](https://github.com/HamiltonZeng)。
@@ -386,6 +406,8 @@ TextFold 只是一个工具，它的许可证只管代码。分享文件时，�
 <a href="https://github.com/SockingPanda" title="@SockingPanda"><img src="https://github.com/SockingPanda.png?size=80" width="40" height="40" alt="@SockingPanda" /></a>
 <a href="https://github.com/Ekuboh" title="@Ekuboh"><img src="https://github.com/Ekuboh.png?size=80" width="40" height="40" alt="@Ekuboh" /></a>
 <a href="https://github.com/zervm" title="@zervm"><img src="https://github.com/zervm.png?size=80" width="40" height="40" alt="@zervm" /></a>
+<a href="https://github.com/ymt200120" title="@ymt200120"><img src="https://github.com/ymt200120.png?size=80" width="40" height="40" alt="@ymt200120" /></a>
+<a href="https://github.com/NathanJGaul" title="@NathanJGaul"><img src="https://github.com/NathanJGaul.png?size=80" width="40" height="40" alt="@NathanJGaul" /></a>
 
 欢迎贡献：先看 [CONTRIBUTING.md](https://github.com/chenxiachan/textfold/blob/main/CONTRIBUTING.md)。
 
