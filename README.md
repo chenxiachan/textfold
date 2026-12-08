@@ -59,9 +59,9 @@ Click **Share** on the reading page and TextFold makes a link to the text. Whoev
 
 - **You choose what goes with it:** your highlights by default; notes, AI answers and the original PDF (up to 10 MB) only when you tick them.
 - **For 14 days:** then the link expires and the page is deleted. You can take it down before then, in the same dialog.
-- **Theirs to keep:** they can download the whole text as one file and read it offline.
+- **Theirs to keep:** one click adds it to their own TextFold, with its levels, notes and PDF; or they download it as one HTML file and read it offline in any browser.
 
-It needs TextFold 0.10.59 or later, the app or the Python package. The page goes to TextFold's share server and nowhere else, and it is not listed or indexed ([privacy policy](https://chenxiachan.github.io/textfold/privacy.html)). Share only what the original's license lets you share.
+Sharing needs TextFold 0.10.59 or later, and adding a shared text to your own 0.10.60 or later, the app or the Python package. The page goes to TextFold's share server and nowhere else, and it is not listed or indexed ([privacy policy](https://chenxiachan.github.io/textfold/privacy.html)). Share only what the original's license lets you share.
 
 <a name="works-in-your-browser"></a>
 
@@ -323,13 +323,15 @@ TextFold is a tool, and its license covers its code. When you share a file or a 
 
 ## What's new
 
+- **December 8, 2026:** add a text shared with you to your own TextFold.
 - **December 7, 2026:** share a text by a link.
 - **November 6, 2026:** your notes in one place, and recaps of them (beta); the original PDF zooms.
 - **November 2, 2026:** fix a PDF's text where you read it, and see what changed.
-- **October 30, 2026:** agents of your own, the PDF engine where you choose, and long PDFs keep their levels.
 
 <details>
 <summary>Each update in full, and earlier ones</summary>
+
+- **December 8, 2026: add a text shared with you to your own TextFold.** On a shared link's page, click **Add to my TextFold**; or paste the link into New, or drop in the HTML file the page downloads. The text comes into your library as it was shared, with its levels, translations, the notes sent with it and its PDF, and no model is asked. Without TextFold, the page says where to get it. [Share by a link ↑](#share-by-a-link)
 
 - **December 7, 2026: share a text by a link.** Click **Share** on the reading page and TextFold makes a link to the text: anyone opens it in a browser, on a phone too, and folds it level by level, with no TextFold of their own. Your highlights go with it by default; notes, AI answers and the original PDF (up to 10 MB) only when you tick them. The link lasts 14 days, and you can take it down before then. A figure's caption in a PDF is now read whole, and a paper from Zotero read from its PDF keeps its link to the item. Thanks to [@ymt200120](https://github.com/ymt200120). [Share by a link ↑](#share-by-a-link)
 
