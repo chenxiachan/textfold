@@ -85,10 +85,14 @@ OLD_HOMES = (Path.home() / ".paperfold", Path.home() / ".dynamic-reader")
 # md-<title words>-<hash>), a paper from Europe PMC (epmc.py: pmc<n>, ppr<n>) or a preprint from bioRxiv or medRxiv
 # (biorxiv.py: biorxiv-<DOI suffix>), a Wikipedia article (wiki.py: wiki-<language>-<page id>), a GitHub README
 # (github.py: gh-<owner>--<repository>), a PDF read by the PDF engine (pdfdoc.py: pdf-<file hash>) or another file it
-# read (a Word file, an e-book, a picture: doc-<file hash>) or any other web page (webpage.py: web-<host>-<address hash>)
+# read (a Word file, an e-book, a picture: doc-<file hash>), any other web page (webpage.py: web-<host>-<address hash>)
+# or a text someone shared by a link (received.py: shared-<the shared page's own id>)
 ARXIV_ID = re.compile(r"\d{4}\.\d{4,5}")
 IMPORTED_ID = re.compile(r"md-[a-z0-9]+(?:-[a-z0-9]+)*|pmc\d{4,9}|ppr\d{4,9}|(?:biorxiv|medrxiv)-[0-9.]{3,40}|wiki-[a-z][a-z-]{1,15}-\d{1,10}"
-                         r"|gh-[a-z0-9-]{1,39}--[a-z0-9._-]{1,100}|(?:pdf|doc)-[0-9a-f]{16}|web-[a-z0-9-]{1,40}-[0-9a-f]{12}")
+                         r"|gh-[a-z0-9-]{1,39}--[a-z0-9._-]{1,100}|(?:pdf|doc)-[0-9a-f]{16}|web-[a-z0-9-]{1,40}-[0-9a-f]{12}"
+                         r"|shared-[0-9a-f]{12}")
+# a text that came by a link keeps its text as the sender's TextFold read it (received.py): no source to read again
+KEPT = "parsed.json"
 
 
 def valid_id(pid):
@@ -212,7 +216,12 @@ def has(pid, name='meta.json'):
 
 
 def readable(pid):
-    return repository().info(pid).readable if _nonlocal() else has(pid, 'meta.json') and has(pid, 'source.html')
+    return repository().info(pid).readable if _nonlocal() else has(pid, 'meta.json') and has_text(pid)
+
+
+def has_text(pid):
+    """Its text is here: the source it is read from, or the text a link brought, as it was read (KEPT)."""
+    return has(pid, 'source.html') or (not _nonlocal() and has(pid, KEPT))
 
 
 def library_root():
@@ -292,9 +301,18 @@ def text_lang(pid, en=None):
     if seen and seen[0] == key:
         return seen[1]
     en = read(pid, "en") if en is None else en
-    code = en["lang"] if en and en.get("lang") in langs.LANGS else _detect(read_text(src)) if src.exists() else "en"
+    code = en["lang"] if en and en.get("lang") in langs.LANGS else _detect(read_text(src)) if src.exists() else _kept_lang(pid)
     _LANG_SEEN[pid] = (key, code)
     return code
+
+
+def _kept_lang(pid):
+    """A text that came by a link, before its levels are written: the language its sender's TextFold found."""
+    try:
+        code = json.loads(read_text(pdir(pid) / "meta.json")).get("lang") if (pdir(pid) / KEPT).exists() else None
+    except (OSError, ValueError):
+        code = None
+    return code if code in langs.LANGS else "en"
 
 
 def _detect(html):
@@ -370,7 +388,10 @@ def parsed(pid):
         saved = document(pid)
         return parse(saved.source.html, saved.meta)
     d = pdir(pid)
-    return parse(read_text(d / "source.html"), json.loads(read_text(d / "meta.json")))
+    meta = json.loads(read_text(d / "meta.json"))
+    if not (d / "source.html").exists() and (d / KEPT).exists():   # a text that came by a link, as it was read
+        return {**json.loads(read_text(d / KEPT)), "meta": meta}
+    return parse(read_text(d / "source.html"), meta)
 
 
 def assemble(pid, only=None):
@@ -456,8 +477,14 @@ def papers():
                     "langs": langs_, "updated": max(mtimes) if mtimes else mf.stat().st_mtime,
                     "notes": len(json.loads(read_text(nf)).get("notes", [])) if nf.exists() else 0,
                     **({"zotero": True} if meta.get("zotero") else {}), **({"pending": True} if pending(d.name, meta, en) else {}),
-                    **summary_of(meta)})
+                    **shared_of(meta), **summary_of(meta)})
     return sorted(out, key=lambda p: -p["updated"])
+
+
+def shared_of(meta):
+    """A text that came by a link (received.py), as the list shows it: the paper it was, by that paper's id."""
+    s = meta.get("shared")
+    return {"shared": s["id"]} if isinstance(s, dict) and isinstance(s.get("id"), str) and valid_id(s["id"]) else {}
 
 
 def summary_of(meta):

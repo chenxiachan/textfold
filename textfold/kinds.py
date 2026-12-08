@@ -37,7 +37,8 @@ TEXT = [
 
 def is_paper(meta):
     kind = (meta.get("source") or {}).get("kind")
-    return kind in PAPERS or (not kind and bool(re.fullmatch(r"\d{4}\.\d{4,5}", meta.get("id") or "")))
+    came = (meta.get("shared") or {}).get("id") if isinstance(meta.get("shared"), dict) else None   # (received.py)
+    return kind in PAPERS or (not kind and bool(re.fullmatch(r"\d{4}\.\d{4,5}", came or meta.get("id") or "")))
 
 
 def adapt(prompt, meta):

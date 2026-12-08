@@ -40,6 +40,8 @@ def candidates(pid, meta):
 
 def has_source(pid):
     """Whether the paper is of a kind that can have one (the reader shows its button only then)."""
+    if re.fullmatch(r"shared-[0-9a-f]{12}", pid):   # a text shared by a link: when its PDF came with it (received.py)
+        return (store.pdir(pid) / "source.pdf").exists()
     return bool(re.fullmatch(r"\d{4}\.\d{4,5}|pmc\d+|ppr\d+|(biorxiv|medrxiv)-[0-9.]+|pdf-[0-9a-f]{16}", pid))
 
 

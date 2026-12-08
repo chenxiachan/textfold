@@ -61,13 +61,14 @@ def document(pid, lang=None):
     tr = store.read(pid, f"tr-{lang}") if lang in meta["translated"] else None
     lang = lang if tr else meta["lang"]
     written_by = (tr or en or {}).get("model") or ""
+    origin = (meta.get("shared") or {}).get("id") or pid   # (a text shared by a link: the paper it was, received.py)
     return {
         "format": "textfold/doc", "version": 0, "id": pid, "lang": lang,
         "title": (meta.get("titles") or {}).get(lang) or meta.get("title", ""), "authors": meta.get("authors", []),
         "date": meta.get("date", ""),
-        "source": {"kind": (meta.get("source") or {}).get("kind") or ("arxiv" if store.ARXIV_ID.fullmatch(pid) else "paper"),
+        "source": {"kind": (meta.get("source") or {}).get("kind") or ("arxiv" if store.ARXIV_ID.fullmatch(origin) else "paper"),
                    "url": meta.get("abs_url", ""), "snapshot": meta.get("snapshot", ""),
-                   "label": meta.get("label") or (f"arXiv:{pid}{meta.get('version') or ''}" if store.ARXIV_ID.fullmatch(pid) else ""),
+                   "label": meta.get("label") or (f"arXiv:{origin}{meta.get('version') or ''}" if store.ARXIV_ID.fullmatch(origin) else ""),
                    "license": meta.get("license", "")},
         "levels": LEVELS, "written": [lv for lv in LEVELS if WRITTEN[lv]],
         "provenance": {

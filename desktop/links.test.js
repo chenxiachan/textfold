@@ -124,3 +124,20 @@ test('the link among the arguments Windows and Linux start the app with', () => 
   assert.equal(fromArgv(['/usr/bin/textfold', '.']), null);
   assert.equal(fromArgv(undefined), null);
 });
+
+test('a text shared by a link: textfold://import brings it in, a link of any other shape is not followed', () => {
+  const link = 'https://textfold-share.openshelf-pub.workers.dev/s/dPhQhl7GnmfK3BaM';
+  assert.deepEqual(parse(`textfold://import?link=${encodeURIComponent(link)}`), { import: link });
+  assert.deepEqual(parse(`textfold://import/?link=${encodeURIComponent(link)}`), { import: link });
+  for (const bad of [
+    'textfold://import',
+    `textfold://import?link=${encodeURIComponent(link)}&link=${encodeURIComponent(link)}`,
+    `textfold://import?link=${encodeURIComponent('javascript:alert(1)')}`,
+    `textfold://import?link=${encodeURIComponent('file:///etc/passwd')}`,
+    `textfold://import?link=${encodeURIComponent(`${link}/../../api`)}`,
+    `textfold://import?link=${encodeURIComponent('https://user@evil.example/s/dPhQhl7GnmfK3BaM')}`,
+    `textfold://import?link=${encodeURIComponent('https://textfold-share.openshelf-pub.workers.dev/s/short')}`,
+  ]) assert.equal(parse(bad), null, bad);
+  assert.ok(validId('shared-0123456789ab'));
+  assert.ok(!validId('shared-0123456789'));
+});

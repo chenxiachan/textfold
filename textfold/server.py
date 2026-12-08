@@ -122,7 +122,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, adapt, agents, bridges, build, corrections, engine, fetch, fold, ids, langs, library, llm, local, models, news, notes, office, pdf, pdfdoc, pdffigs, pdftext, pipeline, providers, record, share, store, zotero
+from . import __version__, adapt, agents, bridges, build, corrections, engine, fetch, fold, ids, langs, library, llm, local, models, news, notes, office, pdf, pdfdoc, pdffigs, pdftext, pipeline, providers, received, record, share, store, zotero
 
 STATIC = {"app.js": "text/javascript", "app.css": "text/css", "reader.js": "text/javascript",
           "reader.css": "text/css", "i18n.js": "text/javascript", "tutorial.js": "text/javascript", "webmcp.js": "text/javascript",
@@ -533,6 +533,11 @@ def take_file(jobs, data, headers):
         return take_pdf(jobs, data, headers)
     if not ext:
         return {"error": "not-supported"}, 400
+    if ext in ("html", "htm") and b'id="paper-data"' in data:   # a page TextFold saved (Download, a link's file)
+        try:
+            return {"paper": received.add(data.decode("utf-8", "replace")), "via": "file"}, 200
+        except received.NotShared:
+            pass   # (a page of the web that names it: read as any saved page is)
     pid = pdfdoc.pid_of(data, ext)
     f = store.DATA / "uploads" / f"{pid}.{ext}"
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -653,6 +658,8 @@ def saved_page(pid, lang, kinds, current, with_pdf):
                 except Exception:
                     pass
             saved["pdfmap"] = pdfdoc.place(pid)
+        elif (store.pdir(pid) / "pdfmap.json").exists():   # a converted PDF that came by a link: its places as they came
+            saved["pdfmap"] = json.loads(store.read_text(store.pdir(pid) / "pdfmap.json"))
     elif pdf_online(pid):
         saved["pdfOpen"] = pdf_online(pid)
     return build.page(doc, app=False, saved=saved), doc["meta"].get("name") or doc["meta"]["title"]
@@ -778,7 +785,7 @@ def make_handler(jobs):
                     return self.json({"error": "no such picture"}, 404)
                 m = re.fullmatch(r"/p/([\w.-]+)", u.path)
                 if m and store.valid_id(m.group(1)):
-                    if not (store.pdir(m.group(1)) / "source.html").exists():
+                    if not store.has_text(m.group(1)):
                         self.send_response(302)
                         self.send_header("Location", "/")
                         self.end_headers()
@@ -811,6 +818,8 @@ def make_handler(jobs):
                 if u.path in ("/api/models", "/api/settings"):
                     return self.json(models_payload())
                 m = re.fullmatch(r"/api/pdfmap/([\w.-]+)", u.path)   # a converted PDF's paragraphs on its pages
+                if m and m.group(1).startswith("shared-") and store.valid_id(m.group(1)) and (store.pdir(m.group(1)) / "pdfmap.json").exists():
+                    return self.send(200, (store.pdir(m.group(1)) / "pdfmap.json").read_bytes(), "application/json")   # (as it came)
                 if m and m.group(1).startswith("pdf-") and store.valid_id(m.group(1)) and (store.pdir(m.group(1)) / "meta.json").exists():
                     with RELAYOUT:   # (converted before the layout was kept: found again once, in seconds)
                         try:
@@ -1062,6 +1071,14 @@ def make_handler(jobs):
                     except share.Refused as e:
                         return self.json({"error": e.what}, e.status)
                     return self.json({**made, "pdf_left_out": left} if left else made)
+                if u.path == "/api/receive":   # a text shared by a link, into the library (received.py)
+                    try:
+                        pid, title = received.receive(str(body.get("link") or ""))
+                    except share.Refused as e:
+                        return self.json({"error": e.what}, e.status)
+                    except received.NotShared:
+                        return self.json({"error": "not-shared"}, 400)
+                    return self.json({"paper": pid, "title": title})
                 if u.path == "/api/share/revoke":
                     try:
                         return self.json(share.revoke(str(body.get("id") or "")))

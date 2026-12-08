@@ -82,6 +82,10 @@ async function go() {
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
+  if (parts.import) {   // a text shared by a link: the landing brings it in, with its card, and opens it (app.js)
+    if (!win.isDestroyed()) win.loadURL(`${base}/?receive=${encodeURIComponent(parts.import)}`);
+    return;
+  }
   if (!(await inLibrary(parts.paper))) {
     await dialog.showMessageBox(win, { type: 'info', message: inLocale(MISSING), detail: parts.paper });
     if (!win.isDestroyed()) win.loadURL(`${base}/`);

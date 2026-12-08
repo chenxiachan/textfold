@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { makeWorker, pickLang, ipKey, fileName, clip } from '../src/index.js';
+import { createHash } from 'node:crypto';
+import { makeWorker, pickLang, ipKey, fileName, clip, ADD_SCRIPT, WORDS } from '../src/index.js';
 import { R2 } from './r2.mjs';
 import { LimitsNamespace } from './limits.mjs';
 
@@ -147,23 +148,37 @@ test('the page of a link: the bar, its words, the file below it', async () => {
   const html = await r.text();
   assert.match(html, /<html lang="en">/);
   assert.match(html, new RegExp(`<iframe src="/s/${id}/view"`));
-  assert.match(html, new RegExp(`href="/s/${id}/file" download>Download<`));
+  assert.match(html, new RegExp(`href="/s/${id}/file" download>Download HTML<`));
+  // Add to my TextFold: the link for the app, and the line on where TextFold is had, hidden until no app took it
+  assert.match(html, new RegExp(`<a class="add" id="add" href="textfold://import\\?link=https%3A%2F%2F[^"]*%2Fs%2F${id}">Add to my TextFold</a>`));
+  assert.match(html, /<p class="get" id="get" hidden>TextFold did not open\? <a href="https:\/\/github\.com\/chenxiachan\/textfold#get-started" target="_blank" rel="noopener noreferrer">Get it free on GitHub<\/a>\. It needs version 0\.10\.60 or later\./);
   assert.match(html, /Link expires on December 21, 2026/);
   assert.ok(html.includes('Folding &lt;script&gt;x&lt;/script&gt;') && !html.includes('<script>x'), 'the title is escaped');
-  assert.ok(!/<script/i.test(html), 'no script on our page');
+  const scripts = [...html.matchAll(/<script>(.*?)<\/script>/gs)].map((m) => m[1]);
+  assert.deepEqual(scripts, [ADD_SCRIPT], 'our page runs one script, its own');
+  const added = `sha256-${createHash('sha256').update(ADD_SCRIPT).digest('base64')}`;
   assert.equal(r.headers.get('Content-Security-Policy'),
-    "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; " +
+    `script-src '${added}'; frame-ancestors 'none'`);
   assert.equal(r.headers.get('X-Robots-Tag'), 'noindex, nofollow');
   assert.equal(r.headers.get('Referrer-Policy'), 'no-referrer');
   assert.equal(r.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.equal(r.headers.get('Cache-Control'), 'private, max-age=300');
   const zh = await (await s.call(`/s/${id}`, { headers: { 'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8' } })).text();
   assert.match(zh, /<html lang="zh">/);
-  assert.match(zh, />下载</);
+  assert.match(zh, />下载 HTML</);
+  assert.match(zh, />导入我的 TextFold</);
+  assert.match(zh, /TextFold 没有打开？<a href="https:\/\/github\.com\/chenxiachan\/textfold\/blob\/main\/README\.zh-CN\.md#%E5%BC%80%E5%A7%8B%E4%BD%BF%E7%94%A8"[^>]*>到 GitHub 免费下载<\/a>。需要 0\.10\.60 或更新的版本。/);
   assert.match(zh, /链接 2026年12月21日 失效/);
-  assert.match(await (await s.call(`/s/${id}`, { headers: { 'Accept-Language': 'zh-TW' } })).text(), />下載</);
-  assert.match(await (await s.call(`/s/${id}`, { headers: { 'Accept-Language': 'de-DE' } })).text(), />Herunterladen</);
-  assert.match(await (await s.call(`/s/${id}`, { headers: { 'Accept-Language': 'nl, sv' } })).text(), />Download</);
+  const tw = await (await s.call(`/s/${id}`, { headers: { 'Accept-Language': 'zh-TW' } })).text();
+  assert.match(tw, />下載 HTML</);
+  assert.match(tw, /README\.zh-CN\.md/);
+  assert.match(await (await s.call(`/s/${id}`, { headers: { 'Accept-Language': 'de-DE' } })).text(), />HTML herunterladen</);
+  assert.match(await (await s.call(`/s/${id}`, { headers: { 'Accept-Language': 'nl, sv' } })).text(), />Download HTML</);
+  for (const lang of Object.keys(WORDS)) {   // every language has the words the bar and its line use
+    for (const k of ['download', 'add', 'get_q', 'get_a', 'get_b']) assert.ok(WORDS[lang][k], `${lang}.${k}`);
+    assert.ok(WORDS[lang].get_b.includes('{v}'), `${lang}: the version it needs`);
+  }
   const head = await s.call(`/s/${id}`, { method: 'HEAD' });
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');

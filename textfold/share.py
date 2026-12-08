@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from datetime import datetime, timezone
 
 from . import __version__, build, store
@@ -189,6 +190,42 @@ def revoke(sid):
     with _lock:
         _write([x for x in _read() if x.get("id") != sid])
     return {"removed": sid}
+
+
+_LINK = re.compile(r"/s/([A-Za-z0-9]{16})(?:/(?:file|view))?/?")
+
+
+def link_of(link):
+    """A link of this TextFold's share server, as its page has it (<server>/s/<id>); None for anything else: the app
+    fetches nothing a link names but the share server's own pages."""
+    link = str(link or "").strip()
+    m = _LINK.fullmatch(link[len(SERVER):]) if link.startswith(SERVER + "/s/") else None
+    return f"{SERVER}/s/{m.group(1)}" if m else None
+
+
+def received(link):
+    """The page a share link holds (the file its Download gives), as text. Refused: not one of the share server's
+    links (not-shared), gone or past its days (share-gone), the server out of reach (share-offline), too big."""
+    url = link_of(link)
+    if not url:
+        raise Refused("not-shared", 400)
+    req = urllib.request.Request(f"{url}/file", headers={**UA, "Accept-Encoding": "gzip"})   # (kept so: half the bytes)
+    try:
+        with _OPEN.open(req, timeout=300) as r:
+            raw, packed = r.read(MAX_FILE + 1), r.headers.get("Content-Encoding", "").strip().lower() == "gzip"
+    except urllib.error.HTTPError as e:
+        raise Refused("share-gone" if e.code in (404, 410) else "share-offline", 404 if e.code in (404, 410) else 502)
+    except (OSError, ValueError):
+        raise Refused("share-offline", 502)
+    if packed:
+        try:
+            z = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            raw = z.decompress(raw, MAX_FILE + 1)   # (never more than a page may be)
+        except zlib.error:
+            raise Refused("share-offline", 502)
+    if len(raw) > MAX_FILE:
+        raise Refused("too-big", 413)
+    return raw.decode("utf-8", "replace")
 
 
 if __name__ == "__main__":

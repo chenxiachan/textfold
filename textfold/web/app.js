@@ -180,14 +180,15 @@
       const sum = p.summary, said = sum && T.sb_summary.replace('{when}', (sum.made || '').slice(5));
       return `<div class="sb-row${chosen.has(p.id) ? ' chosen' : ''}" data-pid="${p.id}" data-q="${esc(hay(p))}"><a class="sb-item${active ? ' active' : ''}${unfinished ? ' unfinished' : ''}${sum ? ' sb-sum' : ''}" href="${unfinished ? '#' : `/p/${p.id}?lang=${pick(p)}`}"${unfinished ? ` data-resume="${p.id}"` : ''} title="${esc(p.title)}">
         <span class="sb-t">${sum ? NOTES.replace('<svg ', '<svg class="sb-ico" ') : ''}${esc(title)}</span><span class="sb-m">${sum ? `<span class="sb-id">${esc(said)}</span>`
-          : `<span class="sb-id">${p.id}</span><span class="sb-langs">${langs}</span>`}</span>
+          : `<span class="sb-id">${esc(p.shared || p.id)}</span><span class="sb-langs">${langs}</span>`}</span>
         ${j ? progress(j, T) : unfinished ? `<span class="sb-stage">${esc(T.unfinished)}</span>` : ''}</a>` +
         (j ? stopBtn(j, T) : chosen.size ? '<span class="sb-check" aria-hidden="true"></span>'
           : `<button type="button" class="sb-del" data-del="${p.id}" title="${esc(T.del_paper)}" aria-label="${esc(T.del_paper)}">×</button>`) + '</div>';
     };
     // papers, Wikipedia articles, GitHub READMEs and documents of one's own, each under its name when there is more than one kind
     // (a file read from a Zotero item is among the papers: Zotero says what it is)
-    const kindOf = (p) => (p.summary ? 'summary' : p.zotero ? 'paper' : /^wiki-/.test(p.id) ? 'wiki' : /^gh-/.test(p.id) ? 'gh' : /^web-/.test(p.id) ? 'web' : /^(md|pdf|doc)-/.test(p.id) ? 'doc' : 'paper');
+    const kindOf = (p) => { const id = p.shared || p.id;   // (a text that came by a link: of the kind it was)
+      return p.summary ? 'summary' : p.zotero ? 'paper' : /^wiki-/.test(id) ? 'wiki' : /^gh-/.test(id) ? 'gh' : /^web-/.test(id) ? 'web' : /^(md|pdf|doc)-/.test(id) ? 'doc' : 'paper'; };
     // by kind, or by when each came in or was last opened (one never opened: when it came in), newest first, in
     // folders too; by kind, in the server's order (the latest layer first)
     const order = sortOrder(), when = (p) => (order === 'opened' ? p.opened || p.added : p.added) || p.updated;
@@ -911,6 +912,7 @@
     : msg === 'busy' ? t().engine_busy : msg === 'not-pdf' ? t().not_pdf : msg === 'too-large' ? t().pdf_large
     : msg === 'bad-file' ? t().file_bad : msg === 'no-file' ? t().no_file : msg === 'not-running' ? t().z_off : msg === 'api-off' ? t().z_api_off
     : msg === 'web-notext' ? t().web_notext : msg === 'web-pdf' ? t().web_pdf : msg === 'web-blocked' ? t().web_blocked
+    : msg === 'share-gone' ? t().shared_gone : msg === 'not-shared' ? t().shared_bad : msg === 'share-offline' ? t().shared_offline
     : /^net-down:/.test(msg) ? t().net_down.replace('{host}', msg.slice(9) || '?') : msg);   // (fetch.Unreachable)
 
   // the corner where the page says what is under way, one above the other: a generation, the app's update. Each toast
@@ -1717,12 +1719,28 @@
       e.preventDefault();
       err.hidden = true;
       const input = document.getElementById('ref'), ref = input.value.trim();
+      if (SHARED.test(ref)) { receive(ref, input); return; }   // (its levels come with it: no model needed)
       if (!/\d{4}\.\d{4,5}|PMC\d{4,}|PPR\d{4,}|10\.\d{4,9}\/\S|^https?:\/\/[^\s/]+\.[^\s/]+/i.test(ref)) { fail(t().bad_ref); return; }   // an arXiv or Europe PMC id, a DOI, any web page's link
       if (!modelName) { fail(t().no_model); return; }   // connect a model first (the card below)
       // queued: the box is free for the next link. A link that was refused (bad, no model) stays in it to be
       // fixed; one the reader has already typed over while it waited is the reader's, and stays
       if (await start(ref) && input.value.trim() === ref) input.value = '';
     };
+    // a text someone shared by a link (its page's Add to my TextFold, the desktop app's textfold://import, or the link
+    // pasted here): brought into the library as the sender's TextFold made it, levels and all, so no model is asked
+    const SHARED = /^https?:\/\/[^\s/]+\/s\/[A-Za-z0-9]{16}(?:\/(?:file|view))?\/?$/;
+    async function receive(link, input) {
+      const mine = {};
+      latest = mine;
+      card.hidden = false;
+      card.innerHTML = `<div class="jc-t">${esc(t().shared_getting)}</div><span class="sb-prog"><i style="width:30%"></i></span>`;
+      try {
+        const d = await api('/api/receive', { link });
+        if (latest !== mine) return;
+        if (input && input.value.trim() === link) input.value = '';
+        location.href = `/p/${d.paper}`;
+      } catch (x) { if (latest === mine) { card.hidden = true; fail(errText(x.message)); } }
+    }
     // a file, from the drop zone or dropped anywhere on the page: one the engine reads is converted (no model is
     // needed to read it); a Markdown or text file is stored by the server, then generated
     async function openFile(file) {
@@ -1775,7 +1793,7 @@
     });
     renderLanding();
     // a first visit: how TextFold works, once (not when arriving mid-way: a file to generate, or back from OpenRouter)
-    if (window.TFTutorial && !window.TFTutorial.seen() && !/[?&]start=/.test(location.search) && !location.hash.startsWith('#or-'))
+    if (window.TFTutorial && !window.TFTutorial.seen() && !/[?&](start|receive)=/.test(location.search) && !location.hash.startsWith('#or-'))
       setTimeout(() => { if (!document.querySelector('dialog[open]')) window.TFTutorial.open(uiLang); }, 350);
     // a file dropped on a paper's page comes here, stored already: generate it (?start=<id>&t=<title>)
     const started = new URLSearchParams(location.search);
@@ -1784,6 +1802,8 @@
       if (modelName) start(started.get('start'), started.get('t')); else fail(t().no_model);
     }
     if (started.get('zotero')) { history.replaceState(null, '', '/'); readItem(started.get('zotero'), started.get('t') || ''); }
+    // a text shared by a link, handed to the desktop app (textfold://import?link=…, main.js)
+    if (started.get('receive')) { history.replaceState(null, '', '/'); if (SHARED.test(started.get('receive'))) receive(started.get('receive')); }
     // a PDF dropped on a paper's page, uploaded there: its job followed here, or the engine it waits for
     if (started.get('engine')) { history.replaceState(null, '', '/'); engineCard(started.get('engine'), started.get('t') || ''); }
     if (started.get('follow')) {

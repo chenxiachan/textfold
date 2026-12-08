@@ -26,7 +26,9 @@
   const I18N = window.DR_I18N;
   // a research paper, or a text of another kind (a web page, a README, a PDF, a letter): the questions about it say which
   const SRC = (D.meta.source || {}).kind;
-  const PAPER = ['europepmc', 'biorxiv', 'medrxiv'].includes(SRC) || (!SRC && /^\d{4}\.\d{4,5}$/.test(D.meta.id));
+  // the paper a text is: a text shared by a link was another TextFold's (meta.shared.id, received.py)
+  const ORIGIN_ID = (D.meta.shared && typeof D.meta.shared.id === 'string' && D.meta.shared.id) || D.meta.id;
+  const PAPER = ['europepmc', 'biorxiv', 'medrxiv'].includes(SRC) || (!SRC && /^\d{4}\.\d{4,5}$/.test(ORIGIN_ID));
   const T = Object.fromEntries(I18N.CODES.map((c) => [c, I18N.t(c, !PAPER)]));
   // One language, the reader's (`readerLang`): chosen in the app, else the browser's. The paper is read in `lang`: its
   // text, and the names of its own parts (figures, tables, theorems, references, equations), in English where the
@@ -3943,9 +3945,11 @@ math { font-size: 1.05em; }
   //    on a paragraph shows where it is on its page; reading on carries the pages along; a click on a page goes to its
   //    paragraph ──
   const PDF_OK = (!!D.app && /^(\d{4}\.\d{4,5}|pmc\d+|ppr\d+|(biorxiv|medrxiv)-[0-9.]+|pdf-[0-9a-f]{16})$/.test(D.meta.id))   // (pdf.has_source)
+    || (!!D.app && !!(D.meta.shared && D.meta.shared.pdf))   // a text shared by a link, with its PDF (received.py)
     || !!(D.pdf && D.pdfjs)   // a saved page that carries its PDF, and PDF.js to show it
     || !!D.pdfOpen   // a saved page without it: where its site has it (the pane says so, with the link)
     || !!D.pdfAt;   // a gallery's page: the PDF and PDF.js beside it, on the same host
+  const PDF_ID = ORIGIN_ID;   // (the paper the PDF is of)
   const CMP_KEY = 'pf-compare';
   // the pane's width: dragged at its right edge (or with the arrow keys there) and kept for next time, the reader's place
   // held while the text reflows beside it; a double-click goes back to the default (46% of the window, at most 860 px)
@@ -4044,8 +4048,8 @@ math { font-size: 1.05em; }
     x.type = 'button';
     x.setAttribute('aria-label', T[ui].close);
     pane.setAttribute('aria-label', T[ui].compare_tip);
-    const src = { pmc: 'PubMed Central', ppr: 'Preprint', biorxiv: 'bioRxiv', medrxiv: 'medRxiv' }[D.meta.id.match(/^[a-z]+/)?.[0]];
-    const own = D.meta.id.startsWith('pdf-');   // a PDF read through the engine: the file itself, not one fetched for it
+    const src = { pmc: 'PubMed Central', ppr: 'Preprint', biorxiv: 'bioRxiv', medrxiv: 'medRxiv' }[PDF_ID.match(/^[a-z]+/)?.[0]];
+    const own = PDF_ID.startsWith('pdf-');   // a PDF read through the engine: the file itself, not one fetched for it
     title.textContent = own ? (D.meta.label || 'PDF') : src ? `${src} · PDF` : `arXiv · PDF ${D.meta.version || ''}`.trim();
     bar.append(title, zo, zl, zi, count, x);
     pane.append(bar, scroller, gripFor(pane));
@@ -4147,7 +4151,7 @@ math { font-size: 1.05em; }
       // a PDF whose words are not this paper's (another paper dropped by mistake): said, and another can be dropped.
       // (A PDF read through the engine is the text's own file: never another's.)
       const ids = [...order.keys()];
-      if (!D.meta.id.startsWith('pdf-') && ids.length && ids.filter((id) => locate(id)).length < ids.length * 0.3) cmp.scroller.prepend(h('div', 'pp-warn', esc(T[ui].pdf_mismatch)));
+      if (!PDF_ID.startsWith('pdf-') && ids.length && ids.filter((id) => locate(id)).length < ids.length * 0.3) cmp.scroller.prepend(h('div', 'pp-warn', esc(T[ui].pdf_mismatch)));
       cmp.follow = null;
       followNow();
     } catch (e) {
@@ -4309,7 +4313,7 @@ math { font-size: 1.05em; }
   // A scan has no words of its own to search, and even a PDF with words is found more exactly this way.
   async function layOut() {
     cmp.layout = null;
-    if (!D.meta.id.startsWith('pdf-')) return;
+    if (!PDF_ID.startsWith('pdf-')) return;
     const r = D.pdfmap ? null : await fetch(`/api/pdfmap/${encodeURIComponent(D.meta.id)}`).catch(() => null);
     const map = D.pdfmap || (r && r.ok ? await r.json() : {});
     if (!cmp || !Object.keys(map).length) return;
