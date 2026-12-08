@@ -84,6 +84,30 @@ def get(url):
     return data, final
 
 
+def _fetch_html(pid):
+    try:
+        return get(f"https://arxiv.org/html/{pid}")
+    except urllib.error.HTTPError as err:
+        if err.code != 404:
+            raise
+        try:
+            html, final = get(f"https://ar5iv.labs.arxiv.org/html/{pid}")
+        except (urllib.error.HTTPError, urllib.error.URLError):
+            raise err from None
+        if b"ltx_document" not in html:
+            raise err from None
+        return html, final
+
+
+def _ar5iv_canonical(html_text):
+    for tag in re.findall(r"<link\b[^>]*>", html_text, re.I):
+        if re.search(r"""\brel=["']?canonical["']?\b""", tag, re.I):
+            m = re.search(r"""\bhref=["'](https?://ar5iv\.labs\.arxiv\.org/html/[^"']+)["']""", tag, re.I)
+            if m:
+                return m.group(1)
+    return ""
+
+
 def fetch(pid, root: Path, force=False):
     d = root / "papers" / pid
     d.mkdir(parents=True, exist_ok=True)
@@ -91,16 +115,19 @@ def fetch(pid, root: Path, force=False):
     if src.exists() and meta_f.exists() and not force:
         return d
     if src.exists() and not force:   # its HTML came, then its metadata did not: only that is asked for again
-        html, final = src.read_bytes(), ""
+        html = src.read_bytes()
+        html_text = html.decode("utf-8", "replace")
+        final = _ar5iv_canonical(html_text)
     else:
-        html, final = get(f"https://arxiv.org/html/{pid}")
+        html, final = _fetch_html(pid)
+        html_text = html.decode("utf-8", "replace")
         tmp = src.with_name(f"source.html.{uuid.uuid4().hex[:8]}.part")   # (never half a page, if the disk fails)
         tmp.write_bytes(html)
         tmp.replace(src)
     abs_html = get(f"https://arxiv.org/abs/{pid}")[0].decode("utf-8", "replace")
     metas = re.findall(r'<meta name="citation_(\w+)" content="([^"]*)"', abs_html)
     lic = re.search(r'href="(https?://(?:arxiv\.org/licenses|creativecommons\.org)[^"]+)"', abs_html)
-    version = re.search(r"/html/\d{4}\.\d{4,5}(v\d+)", final) or re.search(r'src="\d{4}\.\d{4,5}(v\d+)/', html.decode("utf-8", "replace"))
+    version = re.search(r"/html/\d{4}\.\d{4,5}(v\d+)", final) or re.search(r'src="\d{4}\.\d{4,5}(v\d+)/', html_text)
     meta = {
         "id": pid,
         "version": version.group(1) if version else "",
