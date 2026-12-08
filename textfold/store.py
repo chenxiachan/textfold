@@ -115,7 +115,7 @@ def resolve(ref):
     owner, repo = github.ref_of(ref)
     if owner:
         return github.pid_of(owner, repo)
-    if re.search(r"arxiv\.org|^(arxiv:)?\d{4}\.\d{4,5}(v\d+)?$|10\.48550/", ref, re.I):
+    if re.search(r"arxiv\.org|ar5iv\.org|^(arxiv:)?\d{4}\.\d{4,5}(v\d+)?$|10\.48550/", ref, re.I):
         return paper_id(ref)
     if IMPORTED_ID.fullmatch(ref):
         return ref
