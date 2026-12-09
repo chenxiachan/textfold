@@ -364,8 +364,13 @@ def figure(el, doc):
     doc.add({"k": "fig", "id": fid, "kind": kind, "label": label, "html": el.decode_contents(), "cap": cap_uid})
 
 
+_SKIP_BLOCKS = {"ltx_float_noticebox", "ltx_pagination", "ltx_rdf", "ltx_nodisplay"}
+
+
 def block(ch, doc):
     cls = ch.get("class", [])
+    if _SKIP_BLOCKS.intersection(cls) or ("ltx_note" in cls and doc.chunk is None):
+        return
     if ch.name == "section" and "ltx_bibliography" in cls:
         h = ch.find(re.compile(r"^h[1-6]$"), recursive=False)
         if h:
@@ -464,7 +469,11 @@ def parse(html, meta, made=None):
     if str(meta.get("id", "")).startswith("md-") and not art.find(class_=["pf-tex", "pf-grid"]):
         upgrade(soup, art)
     make_safe(art)   # arXiv's page reaches the reader as it is, so what could run script is taken out here (latexml_safe.py)
-    doc.images = sorted({img["src"] for img in art.find_all("img") if img.get("src") and not img["src"].startswith("data:")})
+    doc.images = sorted({
+        img["src"] for img in art.find_all("img")
+        if img.get("src") and not img["src"].startswith("data:")
+        and not img.find_parent(class_=["ltx_float_noticebox", "ltx_nodisplay"])
+    })
     for ch in art.find_all(recursive=False):
         cls = ch.get("class", [])
         if "ltx_title_document" in cls or "ltx_authors" in cls:
