@@ -87,7 +87,7 @@ def generate(ref, lang, cfg, force=False, jobs=4, progress=lambda *a: None, log=
         d = store.pdir(pid)
     else:
         try:
-            d = fetch(pid, store.library_root())
+            d = fetch(pid, store.library_root(), first=models.load_settings().get("arxiv_source"))   # (its PDF first: server.py)
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 raise RuntimeError("no-html")  # the app shows its own sentence for this

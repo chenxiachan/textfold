@@ -2142,6 +2142,7 @@
     const q = (sel) => dlg.querySelector(sel);
     // the PDF engine's own part of the dialog, drawn again on its own while it installs
     const gb = (b) => (b ? `${(b / 1e9).toFixed(1)} GB` : '');
+    const ARXIV_ORDER = { html: 'arXiv HTML → ar5iv → PDF', ar5iv: 'ar5iv → arXiv HTML → PDF', pdf: 'PDF → arXiv HTML → ar5iv' };   // (names: the same in every language)
     function renderEngine() {
       const box = q('.st-engine');
       if (!box) return;
@@ -2156,14 +2157,18 @@
       // a PDF that names its paper online (an arXiv id, a DOI): read there, or read from the file itself (#89)
       const src = `<div class="st-item"><label class="st-main" for="st-pdfsrc"><b>${esc(t.pdf_src)}</b></label><select class="st-pdfsrc" id="st-pdfsrc">${['online', 'file'].map((k) =>
         `<option value="${k}"${(data.pdfOnline === false ? 'file' : 'online') === k ? ' selected' : ''}>${esc(t['pdf_src_' + k])}</option>`).join('')}</select></div>`;
+      // where an arXiv paper is read from: the first that has it (textfold/fetch.py, and server.py for its PDF first)
+      const arxiv = `<div class="st-item"><label class="st-main" for="st-arxiv"><b>${esc(t.arxiv_src)}</b></label><select class="st-arxiv" id="st-arxiv">${Object.entries(ARXIV_ORDER).map(([k, v]) =>
+        `<option value="${k}"${(data.arxivSource || 'html') === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></div>`;
       // not installed: the folder it goes into (textfold/engine.py target), beside the library unless the reader chooses
       // an empty one (in the same system dialog as the library's folder)
       const why = engineError ? t[`storage_err_${engineError.code}`] || engineError.message : '';
       const folder = job || e.installed ? '' : `<div class="st-form"><label>${esc(t.storage_destination)}<div class="st-row" style="margin:0"><input class="st-engine-path" style="flex:1;min-width:0" value="${esc(engineDraft ?? e.path ?? '')}" spellcheck="false">${window.desktop?.chooseLibraryFolder ? `<button type="button" class="st-btn st-engine-pick">${esc(t.storage_choose)}</button>` : ''}</div></label>
         <p class="st-note">${esc(t.engine_where)}</p>${why ? `<p class="st-note warn" role="alert">${esc(why)}</p>` : ''}</div>`;
-      box.innerHTML = `<h3>${esc(t.engine)}</h3><div class="st-list">${state}${folder}${tier}${src}</div>`;
+      box.innerHTML = `<h3>${esc(t.engine)}</h3><div class="st-list">${state}${folder}${tier}${src}${arxiv}</div>`;
       box.querySelector('.st-tiersel').onchange = async (ev) => { data = await api('/api/settings', { pdf_tier: ev.target.value }); renderEngine(); };
       box.querySelector('.st-pdfsrc').onchange = async (ev) => { data = await api('/api/settings', { pdf_online: ev.target.value === 'online' }); renderEngine(); };
+      box.querySelector('.st-arxiv').onchange = async (ev) => { data = await api('/api/settings', { arxiv_source: ev.target.value }); renderEngine(); };
       const inst = box.querySelector('.st-engine-in');
       if (inst) inst.onclick = async () => {
         inst.disabled = true; engineError = null;

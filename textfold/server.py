@@ -48,7 +48,8 @@
   POST /api/agents/save       {key?, name, command, protocol, models: [{id, name?, efforts?}]}  ·  POST /api/agents/remove {key}
   POST /api/providers/probe   {base, api_key | key, preset}: a provider's /models
   POST /api/providers/save    {key?, preset, name, base, api_key?, models}  ·  POST /api/providers/remove {key}
-  POST /api/settings          {use_thoughtdag_env}, {pdf_tier}, {pdf_online}, {lang} (one of langs.py; else 400)  ·  POST /api/settings/test
+  POST /api/settings          {use_thoughtdag_env}, {pdf_tier}, {pdf_online}, {arxiv_source} (html, ar5iv or pdf: read from
+                              first), {lang} (one of langs.py; else 400)  ·  POST /api/settings/test
                               {model?} or {task: "ask"}: one tiny call
   GET  /notes                 every note of the library on one page, to pick some and make a reading record of them (record.py)
   GET  /api/notes             every note of the library: {papers, notes (newest first), summaries, used} (record.everything)
@@ -217,6 +218,7 @@ def models_payload():
         "presets": providers.PRESETS[:-1] + [models.ANTHROPIC_PRESET, providers.PRESETS[-1]],
         "useThoughtdagEnv": s.get("use_thoughtdag_env", True), "thoughtdagEnv": providers.THOUGHTDAG_ENV.exists(),
         "pdfTier": s.get("pdf_tier") or "fast", "pdfOnline": s.get("pdf_online") is not False, "engine": engine.status(), "storage": store.storage_status(),
+        "arxivSource": s.get("arxiv_source") if s.get("arxiv_source") in models.ARXIV_SOURCES else "html",
         "lang": s.get("lang") if s.get("lang") in langs.LANGS else None,
     }
 
@@ -388,6 +390,12 @@ class Jobs:
                 continue
             job.update(status="running", started=time.time())
             stop = self.stops[job["id"]]
+            if self._pdf_first(job):
+                try:
+                    self._arxiv_pdf(job)
+                    continue
+                except Exception:   # its PDF out of reach: its HTML, as for every reader
+                    pass
             try:
                 try:
                     spec = models.resolve(None)  # the model chosen in the settings, resolved once per job
@@ -399,11 +407,8 @@ class Jobs:
                 job["status"] = "done"
             except Exception as e:  # shown in the app; the traceback stays in the job log
                 if str(e) == "no-html" and not stop.is_set():
-                    try:   # an arXiv paper without its HTML version: its PDF (the reader's, else arXiv's), read here
-                        if job.get("attach"):
-                            self._fallback(job)
-                        else:
-                            self._pdf_link(job, f"https://arxiv.org/pdf/{job['pid']}")
+                    try:   # an arXiv paper without its HTML version, on arXiv or ar5iv: its PDF
+                        self._arxiv_pdf(job)
                         continue
                     except Exception:   # arXiv's PDF out of reach too: the app's own sentence for no HTML
                         pass
@@ -441,6 +446,20 @@ class Jobs:
         else:
             self.wait_for_engine(pid, f, name, job["lang"])
             job.update(status="error", error="needs-engine", upload=pid)
+
+    @staticmethod
+    def _pdf_first(job):
+        """A paper new to the library, for a reader who reads arXiv papers from their PDF first (Settings, arxiv_source)."""
+        d = store.pdir(job["pid"])
+        return (store.ARXIV_ID.fullmatch(job["pid"]) is not None and not (d / "meta.json").exists()
+                and not (d / "source.html").exists() and models.load_settings().get("arxiv_source") == "pdf")
+
+    def _arxiv_pdf(self, job):
+        """An arXiv paper read here from its PDF: the reader's own copy, else arXiv's."""
+        if job.get("attach"):
+            self._fallback(job)
+        else:
+            self._pdf_link(job, f"https://arxiv.org/pdf/{job['pid']}")
 
     def _fallback(self, job):
         file = Path(job["attach"])
@@ -1295,6 +1314,8 @@ def make_handler(jobs):
                         s["pdf_tier"] = body["pdf_tier"]
                     if "pdf_online" in body:   # (off: a PDF is read from itself, not from the paper online it names: #89)
                         s["pdf_online"] = bool(body["pdf_online"])
+                    if body.get("arxiv_source") in models.ARXIV_SOURCES:
+                        s["arxiv_source"] = body["arxiv_source"]
                     models.save_settings(s)
                     return self.json(models_payload())
                 if u.path == "/api/settings/test":

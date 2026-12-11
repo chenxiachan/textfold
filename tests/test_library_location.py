@@ -181,7 +181,7 @@ class Migration(unittest.TestCase):
         (target / 'papers').mkdir(parents=True)
         with mock.patch.object(store, 'DATA', self.source):
             store.schedule_storage(str(target), mode='existing'); store.initialize_storage()
-            def fetched(identity, root):
+            def fetched(identity, root, first=None):
                 self.assertEqual(root.resolve(), target.resolve())
                 folder = root / 'papers' / identity; folder.mkdir()
                 (folder / 'meta.json').write_text(json.dumps({'id': identity, 'title': 'Arxiv fixture', 'authors': []}))

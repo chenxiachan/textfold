@@ -84,19 +84,29 @@ def get(url):
     return data, final
 
 
-def _fetch_html(pid):
+def _ar5iv(pid):
+    """ar5iv's page of the paper (LaTeXML too), or None: not there, out of reach, or not the paper's text."""
+    try:
+        html, final = get(f"https://ar5iv.labs.arxiv.org/html/{pid}")
+    except (urllib.error.HTTPError, urllib.error.URLError):
+        return None
+    return (html, final) if b"ltx_document" in html else None
+
+
+def _fetch_html(pid, first="html"):
+    """The paper's HTML: arXiv's own, else ar5iv's; ar5iv's first when the reader chose so (Settings, arxiv_source).
+    Neither has it: the 404 arXiv answered, and the paper is read from its PDF (server.py)."""
+    if first == "ar5iv" and (got := _ar5iv(pid)):
+        return got
     try:
         return get(f"https://arxiv.org/html/{pid}")
     except urllib.error.HTTPError as err:
         if err.code != 404:
             raise
-        try:
-            html, final = get(f"https://ar5iv.labs.arxiv.org/html/{pid}")
-        except (urllib.error.HTTPError, urllib.error.URLError):
+        got = None if first == "ar5iv" else _ar5iv(pid)   # (asked already)
+        if not got:
             raise err from None
-        if b"ltx_document" not in html:
-            raise err from None
-        return html, final
+        return got
 
 
 def _ar5iv_canonical(html_text):
@@ -108,7 +118,7 @@ def _ar5iv_canonical(html_text):
     return ""
 
 
-def fetch(pid, root: Path, force=False):
+def fetch(pid, root: Path, force=False, first="html"):
     d = root / "papers" / pid
     d.mkdir(parents=True, exist_ok=True)
     src, meta_f = d / "source.html", d / "meta.json"
@@ -119,7 +129,7 @@ def fetch(pid, root: Path, force=False):
         html_text = html.decode("utf-8", "replace")
         final = _ar5iv_canonical(html_text)
     else:
-        html, final = _fetch_html(pid)
+        html, final = _fetch_html(pid, first)
         html_text = html.decode("utf-8", "replace")
         tmp = src.with_name(f"source.html.{uuid.uuid4().hex[:8]}.part")   # (never half a page, if the disk fails)
         tmp.write_bytes(html)

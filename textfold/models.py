@@ -22,6 +22,8 @@ TASKS = ("ladder", "links", "translate", "ask")
 LEVELS = ("default", "off", "low", "medium", "high")
 DEFAULT_THINKING = {"ladder": "off", "links": "low", "translate": "off", "ask": "low"}
 LEGACY_ALIASES = {"fable", "opus", "sonnet", "haiku"}
+# where an arXiv paper is read from first (Settings): arXiv's HTML, ar5iv's, or its PDF; the others follow, in that order
+ARXIV_SOURCES = ("html", "ar5iv", "pdf")
 # the Anthropic API spoken natively (official SDK), offered as one more preset in the settings
 ANTHROPIC_PRESET = {"id": "anthropic", "name": "Anthropic", "base": "https://api.anthropic.com", "protocol": "anthropic",
                     "fixed": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5"], "keyUrl": "https://console.anthropic.com/settings/keys"}
@@ -29,7 +31,7 @@ ANTHROPIC_PRESET = {"id": "anthropic", "name": "Anthropic", "base": "https://api
 
 def load_settings():
     s = {"model": None, "ask_model": None, "ask_effort": None, "efforts": {}, "providers": [], "custom_agents": [], "use_thoughtdag_env": False,
-         "pdf_tier": "fast", "pdf_online": True, "engine_path": None, "zotero": {},
+         "pdf_tier": "fast", "pdf_online": True, "arxiv_source": "html", "engine_path": None, "zotero": {},
          "lang": None}   # the reader's language as the page last told it (the page keeps its own: pf-ui-lang), for other programs
     old_home = next((h for h in OLD_HOMES if (h / "settings.json").exists()), None)
     if not SETTINGS.exists() and old_home:   # from before the name TextFold: copied, kept
