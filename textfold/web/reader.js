@@ -3960,6 +3960,11 @@ math { font-size: 1.05em; }
     document.documentElement.style.setProperty('--pdfw', `${Math.round(Math.max(280, Math.min(w, innerWidth - rail - 420)))}px`);
   }
   function keepWidth(pane) { try { localStorage.setItem(PDFW, String(Math.round(pane.getBoundingClientRect().width))); } catch { /* private window */ } }
+  // the pages' zoom, kept for next time too: the pane opened again, or the page opened again (another language), shows
+  // them as large as they were left (a PDF's white margins: many read it zoomed in); the 100% button goes back to the width
+  const PDFZ = 'textfold.pdfz';
+  const keptZoom = () => { try { const z = +localStorage.getItem(PDFZ); return z >= 0.5 && z <= 4 ? z : 1; } catch { return 1; } };
+  function keepZoom(z) { try { if (Math.abs(z - 1) < 0.002) localStorage.removeItem(PDFZ); else localStorage.setItem(PDFZ, z.toFixed(3)); } catch { /* private window */ } }
   function gripFor(pane) {
     const grip = h('div', 'pp-grip');
     grip.setAttribute('role', 'separator');
@@ -4055,7 +4060,7 @@ math { font-size: 1.05em; }
     pane.append(bar, scroller, gripFor(pane));
     if (keptWidth()) setPdfWidth(keptWidth());
     document.body.append(pane);
-    cmp = { pane, scroller, count, pages: [], words: [], grams: null, spans: new Map(), current: null, follow: null, epoch: 0, zoom: 1, zl };
+    cmp = { pane, scroller, count, pages: [], words: [], grams: null, spans: new Map(), current: null, follow: null, epoch: 0, zoom: keptZoom(), zl };
     x.addEventListener('click', closeCompare);
     zo.addEventListener('click', () => zoomPdf(cmp.zoom / 1.25));
     zi.addEventListener('click', () => zoomPdf(cmp.zoom * 1.25));
@@ -4214,6 +4219,7 @@ math { font-size: 1.05em; }
       cmp.pages.push({ n, page, vp, el, canvas, marks, drawn: 0, task: null });
     }
     sizePages();
+    cmp.scroller.scrollLeft = (cmp.scroller.scrollWidth - cmp.scroller.clientWidth) / 2;   // (opened zoomed in: the pages' middle, a margin cut at each side)
     cmp.io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) drawPage(cmp.pages[+e.target.dataset.n - 1]); },
       { root: scroller, rootMargin: '800px 0px' });
     for (const p of cmp.pages) cmp.io.observe(p.el);
@@ -4222,6 +4228,7 @@ math { font-size: 1.05em; }
   function sizePages() {
     const width = cmp.scroller.clientWidth - 24, widest = Math.max(...cmp.pages.map((p) => p.vp.width));
     cmp.scale = Math.max(0.3, width / widest) * (cmp.zoom || 1);   // (1: the pane's width; zoomed in, the pages scroll sideways too)
+    cmp.pane.classList.toggle('zoomed', cmp.zoom > 1.001);   // (also when it opens at the zoom kept from before)
     cmp.epoch++;
     for (const p of cmp.pages) {
       p.el.style.width = `${Math.round(p.vp.width * cmp.scale)}px`;
@@ -4246,12 +4253,12 @@ math { font-size: 1.05em; }
   function zoomPdf(z, at) {
     if (!cmp) return;
     z = Math.max(0.5, Math.min(4, z));
-    if (Math.abs(z - cmp.zoom) < 0.002 || !cmp.pages.length) { cmp.zoom = cmp.pages.length ? cmp.zoom : z; zoomLabel(); return; }
+    if (Math.abs(z - cmp.zoom) < 0.002 || !cmp.pages.length) { cmp.zoom = cmp.pages.length ? cmp.zoom : z; keepZoom(cmp.zoom); zoomLabel(); return; }
     const sc = cmp.scroller, r = sc.getBoundingClientRect();
     const ax = at ? at.x - r.left : sc.clientWidth / 2, ay = at ? at.y - r.top : sc.clientHeight / 2;
     const fx = (sc.scrollLeft + ax) / sc.scrollWidth, fy = (sc.scrollTop + ay) / sc.scrollHeight;
     cmp.zoom = z;
-    cmp.pane.classList.toggle('zoomed', z > 1.001);
+    keepZoom(z);
     sizePages();
     sc.scrollLeft = fx * sc.scrollWidth - ax;
     sc.scrollTop = fy * sc.scrollHeight - ay;
