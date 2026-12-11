@@ -1,5 +1,6 @@
 """server.json: a running server says where it is in its data folder, and takes it back when it stops, unless a
-server started since on the same folder has written its own.
+server started since on the same folder has written its own. And the server comes up without asking the system for the
+name of its address, an answer that can be slow in coming.
 
 Nothing here touches the reader's own library or settings: the data folder and the home are temporary, and the servers
 run here listen on free ports of this computer and look for no model (TEXTFOLD_NO_MODELS).
@@ -16,6 +17,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.request
@@ -23,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from textfold import __version__, server, store
+from textfold import __version__, build, server, store
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -64,6 +66,20 @@ class Written(unittest.TestCase):
         f.write_text("{half", encoding="utf-8")
         server.withdraw(f)
         self.assertTrue(f.exists())
+
+
+class Bound(unittest.TestCase):
+    def test_without_asking_the_system_for_the_name_of_its_address(self):
+        # (on a Mac of GitHub's runners the answer took 35 seconds, and Running's servers were not there in the 15
+        # seconds it waits for them)
+        with mock.patch.object(socket, "getfqdn", wraps=socket.getfqdn) as lookup:
+            httpd = server.Server(("127.0.0.1", 0), server.make_handler(None))
+        self.addCleanup(httpd.server_close)
+        lookup.assert_not_called()
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{httpd.server_port}/static/reader.css", timeout=5) as r:
+            self.assertEqual(r.read(), (build.WEB / "reader.css").read_bytes())
 
 
 @unittest.skipIf(os.name == "nt", "on Windows a server is ended without a signal, and leaves server.json behind")

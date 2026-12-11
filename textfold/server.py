@@ -110,6 +110,7 @@ import queue
 import re
 import shutil
 import signal
+import socketserver
 import subprocess
 import tempfile
 import threading
@@ -1353,6 +1354,16 @@ def withdraw(f):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    """The server, bound without asking the system for the full name of its address. http.server's own server_bind
+    asks it (socket.getfqdn) for a name nothing here reads, and waits for the answer: on a Mac of GitHub's runners the
+    answer for 127.0.0.1 took 35 seconds, and the server was not there until then."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def serve(port=3017):
     if os.name == "nt":
         _quiet_children()
@@ -1361,7 +1372,7 @@ def serve(port=3017):
     # look for the agents on this computer while the server comes up, and erase what was deleted 30 days ago
     threading.Thread(target=agents.scan, kwargs={"log": print}, daemon=True).start()
     threading.Thread(target=store.empty_trash, daemon=True).start()
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(jobs))
+    httpd = Server(("127.0.0.1", port), make_handler(jobs))
     port = httpd.server_address[1]   # (the one given, or the free one the system chose for 0)
 
     def killed(signum, frame):
