@@ -203,6 +203,9 @@ def _once(prompt, schema, spec, timeout, system):
         return agents.run_pi(spec["model"], prompt, schema, system, effort, timeout, tools)
     if spec["protocol"] == "anthropic":
         return _anthropic(prompt, schema, spec, timeout, system)
+    from . import bridges
+    if bridges.is_bridge(spec.get("base")):   # the ChatGPT bridge: started first when it is not running (#166)
+        bridges.wake(stop_now())
     from .llm_openai import call as openai_call
     return openai_call(prompt, schema, spec, system, timeout)
 

@@ -18,6 +18,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import tempfile
 import threading
@@ -89,6 +90,52 @@ def bridge_start():
         _START["thread"] = threading.Thread(target=_start, args=(npx, env), daemon=True)
         _START["thread"].start()
     return bridge_status(fresh=True)
+
+
+_WAKE = threading.Lock()
+
+
+def is_bridge(base):
+    """Whether a provider's address is the bridge's (the preset's, added by hand in Settings, or the one found running)."""
+    return (base or "").rstrip("/") == BRIDGE
+
+
+def _listening():
+    """Whether something listens at the bridge's port: asked before each call to it, at no cost to the bridge (the status
+    kept for a few seconds may still say running for a bridge ended since)."""
+    u = urllib.parse.urlsplit(BRIDGE)
+    try:
+        with socket.create_connection((u.hostname, u.port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def wake(stop=None, wait=120):
+    """The bridge running for a call made to it: started when it is not, and waited for. It does not outlive the computer
+    (nor anything that ends it), and nothing else starts it again (#166). Started here only where it needs no sign-in
+    (Codex has a login): a sign-in opens a browser, which the reader asks for in Settings. stop: the call's Stop."""
+    if _listening():
+        return
+    with _WAKE:   # (a generation's calls, several at once: one start, the others wait for it)
+        if bridge_status(fresh=True)["running"]:
+            return
+        if not codex_login():
+            raise RuntimeError("The ChatGPT bridge is not running: start it in Settings (it signs in to ChatGPT first)")
+        bridge_start()   # (no Node.js: it says so)
+        end = time.time() + wait
+        while time.time() < end:
+            if stop is not None and stop.wait(1):
+                from .llm import Stopped
+                raise Stopped()
+            if stop is None:
+                time.sleep(1)
+            st = bridge_status(fresh=True)
+            if st["running"]:
+                return
+            if st.get("error"):
+                raise RuntimeError(f"The ChatGPT bridge did not start: {st['error']}")
+        raise RuntimeError(f"The ChatGPT bridge did not start within {wait} seconds")
 
 
 def _start(npx, env):
