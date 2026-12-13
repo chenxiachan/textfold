@@ -100,6 +100,21 @@ class Corrections(unittest.TestCase):
         a, b = got["at"]
         self.assertEqual(got["text"][a:b], "折叠句1：⟦a2 the method⟧读者。")
 
+    def test_a_sections_title_selected_opens_at_that_title(self):
+        # (#157: at the top before.) Both titles read 引言 here: found by its section, not by its words
+        doc = self.translated()
+        method = doc["chunks"][-1]
+        got = corrections.text_of(self.pid, "zh", "", [], method["id"])
+        a, b = got["at"]
+        self.assertEqual(got["text"][a:b], "## 引言")
+        self.assertEqual(got["text"].count("## 引言"), 2)
+        self.assertEqual(a, got["text"].rindex("## 引言"))
+        self.assertIsNone(corrections.text_of(self.pid, "zh", "", [], "no-such-section")["at"])
+        # a paragraph selected as well: the paragraph's sentences, as before
+        uid = self.first(doc)
+        a, b = corrections.text_of(self.pid, "zh", uid, [0], method["id"])["at"]
+        self.assertEqual(corrections.text_of(self.pid, "zh")["text"][a:b], "折叠句0：$x^2$ ⟦a1⟧读者。")
+
     def test_unchanged_it_changes_nothing(self):
         self.translated()
         before = store.read(self.pid, "tr-zh")

@@ -82,8 +82,9 @@ def _head(c, lang):
     return ((c.get("tr") or {}).get(lang) or {}).get("title") or c["title"]
 
 
-def text_of(pid, lang, unit=None, sents=()):
-    """The translation as text to edit, and where the sentences selected are in it ([from, to], characters; None)."""
+def text_of(pid, lang, unit=None, sents=(), section=None):
+    """The translation as text to edit, and where the sentences selected are in it ([from, to], characters; None). A
+    section's title or its line selected (section, no unit): where its title is (#157: at the top before)."""
     doc, _ = _doc(pid, lang)
     parts, at = [], None
     for kind, x in _shape(doc, lang):
@@ -91,6 +92,9 @@ def text_of(pid, lang, unit=None, sents=()):
             parts.append(f"# {_title(doc, lang)}")
         elif kind == "head":
             parts.append(f"## {_head(x, lang)}")
+            if not unit and section and x["id"] == section:
+                start = sum(len(p) + 2 for p in parts[:-1])
+                at = [start, start + len(parts[-1])]
         else:
             z = doc["units"][x]["tr"][lang]
             lines = [_shown(z["toks"][a:e], doc["atoms"]) for a, e in z["sents"]]

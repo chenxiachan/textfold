@@ -24,8 +24,8 @@
   GET  /api/check/<id>        a page sent from the browser checked against its reading as the reader shows it
                               (adapt.stored: what it lacks, formulas not there, what it took from outside the
                               article, examples of each); 404: no page kept with it
-  GET  /api/translation/<id>  ?lang=&unit=&sents=0,1: a translation as text to put right ({text, at}: where the sentences
-                              selected are in it; corrections.text_of)
+  GET  /api/translation/<id>  ?lang=&unit=&sents=0,1&section=: a translation as text to put right ({text, at}: where the
+                              sentences selected are in it, or the section's title; corrections.text_of)
   POST /api/translation/parts {id, lang, units, chunks}: a translation as it is made (partial), its paragraphs and
                               sections but those named (the page has them): {units, chunks, title, partial}
   POST /api/translation       {id, lang, text, relevel}: that text as the reader edited it, kept with the notes and laid
@@ -894,7 +894,7 @@ def make_handler(jobs):
                     if not store.valid_id(pid) or not (store.pdir(pid) / "meta.json").exists():
                         return self.json({"error": "no such paper"}, 404)
                     try:
-                        return self.json(corrections.text_of(pid, lang, unit, sents))
+                        return self.json(corrections.text_of(pid, lang, unit, sents, (q.get("section") or [""])[0]))
                     except ValueError as e:
                         return self.json({"error": str(e)}, 404)
                 m = re.fullmatch(r"/api/doc/([\w.-]+)", u.path)   # (a document not folded yet: its local levels, said so)

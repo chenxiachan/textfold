@@ -1357,7 +1357,8 @@
       const T = t(), lang = a.lang;
       if (jobFor(PAPER.id)) { alert(T.ed_busy); return; }
       let got;
-      try { got = await api(`/api/translation/${encodeURIComponent(PAPER.id)}?lang=${encodeURIComponent(lang)}&unit=${encodeURIComponent(a.unit || '')}&sents=${(a.sents || []).join(',')}`); }
+      // (a section's title or its line selected: opened at its title, #157)
+      try { got = await api(`/api/translation/${encodeURIComponent(PAPER.id)}?lang=${encodeURIComponent(lang)}&unit=${encodeURIComponent(a.unit || '')}&sents=${(a.sents || []).join(',')}&section=${encodeURIComponent(a.unit ? '' : a.section || '')}`); }
       catch (x) { alert(errText(x.message)); return; }
       const text = got.text;
       const dlg = h('dialog', 'settings prefs edtext'); document.body.append(dlg);

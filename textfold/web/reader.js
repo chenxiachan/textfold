@@ -2406,7 +2406,7 @@
     const app = window.DRApp;
     if (!app || !app.editText) return false;
     if (a.lang === BASE) return !!a.tokens;
-    return !!app.editTranslation;   // (a paragraph's words: opened at them; a title or a line the model wrote: at the top)
+    return !!app.editTranslation;   // (a paragraph's words: opened at them; a line the model wrote: at its paragraph; a section's title or line: at its title)
   }
   // a dot for each shade a highlight may have (data-s), in the colour of the level it is made at; in a note opened, its
   // own is on; over a selection, the one Highlight takes is ringed
