@@ -77,8 +77,21 @@
   :root[data-style="paper"] { --surface: #F3EEE4; --card: #F9F6EF; --ink: #1A1A1A; --ink-2: #4A4540; --muted: #6B6560; --faint: #B6AC9D; --line: #DDD5C7; --line-2: #E9E3D7; --accent: #5E55C6; --accent-soft: #E6E1F0; --accent-deep: #352D85; --rule: #8B8174; --c-yellow: #F5D97F; --c-yellow-ink: #BF9000; --pop: 0 1px 2px rgba(60, 45, 20, .07), 0 14px 36px -14px rgba(60, 45, 20, .38); }
   :root[data-style="paper"][data-theme="dark"] { --surface: #221E19; --card: #2A251F; --ink: #EDE9E3; --ink-2: #C9C3BA; --muted: #9C958B; --faint: #675E50; --line: #40382E; --line-2: #332D25; --accent: #B1A6EE; --accent-soft: #352F4D; --accent-deep: #D5CEF8; --rule: #998D7A; --c-yellow: #7A6227; --c-yellow-ink: #E0BA56; --pop: 0 1px 2px rgba(0, 0, 0, .3), 0 18px 44px -14px rgba(0, 0, 0, .65); }
 }
+@media screen {
+  /* an e-ink screen (#165): its own white and black, lines dark enough to show in grey, an outline for a shadow (a
+     shade there is a smudge); nothing moves, every transition and animation off (reader.js: the zoom's slide too) */
+  :root[data-style="eink"] { --surface: #FFFFFF; --card: #FFFFFF; --ink: #000000; --ink-2: #1F1F1F; --muted: #3D3D3D; --faint: #8C8C8C; --line: #8C8C8C; --line-2: #BDBDBD; --accent: #000000; --accent-soft: #E3E3E3; --accent-deep: #000000; --rule: #333333; --btn: #000000; --btn-hover: #333333; --on-btn: #FFFFFF; --pop: 0 0 0 1px #000000; }
+  :root[data-style="eink"][data-theme="dark"] { --surface: #000000; --card: #000000; --ink: #FFFFFF; --ink-2: #E6E6E6; --muted: #C2C2C2; --faint: #7A7A7A; --line: #7A7A7A; --line-2: #4D4D4D; --accent: #FFFFFF; --accent-soft: #333333; --accent-deep: #FFFFFF; --rule: #CCCCCC; --btn: #FFFFFF; --btn-hover: #CCCCCC; --on-btn: #000000; --pop: 0 0 0 1px #FFFFFF; }
+  :root[data-style="eink"] *, :root[data-style="eink"] *::before, :root[data-style="eink"] *::after { transition: none !important; animation: none !important; }
+  /* no see-through, blur or fade either (grey speckle there): the bars solid, the level bar outlined, its thumb a ring */
+  :root[data-style="eink"] .topbar { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :root[data-style="eink"] footer.zoom { background: var(--surface); }
+  :root[data-style="eink"] .zoombar { background: var(--card); border-color: var(--ink); box-shadow: none; }
+  :root[data-style="eink"] .zthumb { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--ink); }
+}
 @media screen and (prefers-color-scheme: dark) {
   :root[data-style="paper"]:not([data-theme]) { --surface: #221E19; --card: #2A251F; --ink: #EDE9E3; --ink-2: #C9C3BA; --muted: #9C958B; --faint: #675E50; --line: #40382E; --line-2: #332D25; --accent: #B1A6EE; --accent-soft: #352F4D; --accent-deep: #D5CEF8; --rule: #998D7A; --c-yellow: #7A6227; --c-yellow-ink: #E0BA56; --pop: 0 1px 2px rgba(0, 0, 0, .3), 0 18px 44px -14px rgba(0, 0, 0, .65); }
+  :root[data-style="eink"]:not([data-theme]) { --surface: #000000; --card: #000000; --ink: #FFFFFF; --ink-2: #E6E6E6; --muted: #C2C2C2; --faint: #7A7A7A; --line: #7A7A7A; --line-2: #4D4D4D; --accent: #FFFFFF; --accent-soft: #333333; --accent-deep: #FFFFFF; --rule: #CCCCCC; --btn: #FFFFFF; --btn-hover: #CCCCCC; --on-btn: #000000; --pop: 0 0 0 1px #FFFFFF; }
 }
 
 * { box-sizing: border-box; }
@@ -1163,6 +1176,7 @@ html.compare .chunk > .side, html.compare .chunk > .lside { position: static; }
 .ty-seg [data-style]::before { content: ""; flex: none; width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(60, 40, 10, .28); }
 .ty-seg [data-style="default"]::before { background: linear-gradient(135deg, #E6E0D8 50%, #3A362F 50%); }
 .ty-seg [data-style="paper"]::before { background: linear-gradient(135deg, #E8D8BA 50%, #4B3F30 50%); }
+.ty-seg [data-style="eink"]::before { background: linear-gradient(135deg, #FFFFFF 50%, #000000 50%); }
 /* (Reset, shown once a setting is changed, goes to a line of its own at the right when the buttons leave it no room,
    rather than folding them and itself onto two lines: #135) */
 .ty-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; }

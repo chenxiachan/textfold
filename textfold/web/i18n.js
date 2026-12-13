@@ -767,6 +767,10 @@ window.DR_I18N = (() => {
     hi: rds(["रूप", "शैली", "सिस्टम जैसा", "हल्का", "गहरा", "सामान्य", "कागज़", "पंक्ति अंतर", "सघन", "खुला", "फ़ोकस मोड", "फ़ोकस मोड: बाहर निकलने के लिए F या Esc"]),
   };
   for (const [code, words] of Object.entries(RDS)) Object.assign(S[code], words);
+  // the style for an e-ink screen (#165): white, black, nothing moving
+  const EINK = { en: 'E-ink', zh: '墨水屏', 'zh-Hant': '電子紙', ja: '電子ペーパー', ko: '전자잉크', es: 'E-ink', fr: 'E-ink', de: 'E-Ink',
+    pt: 'E-ink', it: 'E-ink', ru: 'E-Ink', hi: 'ई-इंक' };
+  for (const [code, word] of Object.entries(EINK)) S[code].ty_eink = word;
   // the colour of the highlights made at each level (Aa), with a warning when two levels have one, and a highlight's
   // shade (the dots after Highlight, over a selection and in a note opened)
   const hls = (w) => ({ ty_hl: w[0], ty_same: w[1], n_shade: w[2], n_shades: w[3], n_hues: w[4] });

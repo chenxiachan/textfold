@@ -21,7 +21,8 @@
   const BRAND = 'TextFold', REPO = 'https://github.com/chenxiachan/textfold';
   const LOGO = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="2.4" rx="1.2" fill="#6B5CE7"/>' +
     '<rect x="2" y="8.8" width="11" height="2.4" rx="1.2" fill="#6B5CE7" fill-opacity=".4"/><rect x="2" y="14.6" width="5" height="2.4" rx="1.2" fill="#E08A3C"/></svg>';
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const stillPref = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let reduced = stillPref;   // (also on an e-ink screen, the Aa menu's style: applyType)
   // languages: the interface speaks the language the paper is read in (i18n.js)
   const I18N = window.DR_I18N;
   // a research paper, or a text of another kind (a web page, a README, a PDF, a letter): the questions about it say which
@@ -81,7 +82,7 @@
   // changed from the Aa menu beside the language's
   const TYPE_KEY = 'textfold.type';
   const SIZES = [0.86, 0.93, 1, 1.08, 1.16, 1.25, 1.35], WIDTHS = ['narrow', 'standard', 'wide'], MARGINS = ['links', 'asks', 'notes'];
-  const MODES = ['auto', 'light', 'dark'], STYLES = ['default', 'paper'], LEADS = { tight: 0.9, standard: 1, loose: 1.15 };
+  const MODES = ['auto', 'light', 'dark'], STYLES = ['default', 'paper', 'eink'], LEADS = { tight: 0.9, standard: 1, loose: 1.15 };
   // the colours a level's highlights may be given (reader.css, --c-*: the same), a fill and an ink in the light, then in
   // the dark; and each level's (Full and Brief, the author's words; the written line at Key, at Takeaway) at first
   const HUES = {
@@ -110,6 +111,7 @@
     if (type.hide.length) r.dataset.hide = type.hide.join(' '); else delete r.dataset.hide;
     if (type.mode === 'auto') delete r.dataset.theme; else r.dataset.theme = type.mode;
     if (type.style === 'default') delete r.dataset.style; else r.dataset.style = type.style;
+    reduced = stillPref || type.style === 'eink';   // nothing slides on an e-ink screen, which shows each frame as a smear (#165)
     if (type.lead === 'standard') r.style.removeProperty('--lh'); else r.style.setProperty('--lh', String(LEADS[type.lead]));
     for (const g of Object.keys(HL0)) {   // (reader.css: --lv-*, the level's colour, and its ink)
       if (type.hl[g] === HL0[g]) { r.style.removeProperty(`--lv-${g}`); r.style.removeProperty(`--lv-${g}-ink`); }
@@ -1120,7 +1122,7 @@
     const dt = lastT ? Math.min(50, now - lastT) : 16;
     lastT = now;
     pos += (goal - pos) * (1 - Math.exp(-dt / (holding ? 45 : 95)));   // follows the hand closely, settles softly
-    if (Math.abs(goal - pos) < 0.004) pos = goal;
+    if (Math.abs(goal - pos) < 0.004 || reduced) pos = goal;   // (no motion asked for, or an e-ink screen: there at once)
     apply();
     placeThumb();
     if (pos !== goal) rafId = requestAnimationFrame(tick);
@@ -3189,7 +3191,7 @@
       vals.map((v, i) => `<button type="button" role="radio" aria-checked="${type[key] === v}" data-${key}="${v}">${esc(names[i])}</button>`).join('') + '</div>';
     typeMenu.setAttribute('aria-label', t.ty_title);
     typeMenu.innerHTML = `<div class="ty-row"><span class="ty-l">${esc(t.ty_mode)}</span>${seg('mode', MODES, [t.ty_auto, t.ty_light, t.ty_dark])}</div>` +
-      `<div class="ty-row"><span class="ty-l">${esc(t.ty_style)}</span>${seg('style', STYLES, [t.ty_default, t.ty_paper])}</div>` +
+      `<div class="ty-row"><span class="ty-l">${esc(t.ty_style)}</span>${seg('style', STYLES, [t.ty_default, t.ty_paper, t.ty_eink])}</div>` +
       `<div class="ty-row"><span class="ty-l">${esc(t.ty_size)}</span><div class="ty-size">` +
       `<button type="button" class="ty-a sm" data-step="-1" aria-label="${esc(t.ty_smaller)}" title="${esc(t.ty_smaller)}"${k === 0 ? ' disabled' : ''}>A</button>` +
       `<button type="button" class="ty-pct" data-step="0" title="${esc(t.ty_usual)}">${Math.round(type.size * 100)}%</button>` +
