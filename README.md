@@ -193,7 +193,7 @@ Your questions can go to a stronger model than the one that writes the levels: *
 | Click a figure | see it enlarged; **−** and **+**, ⌘ / Ctrl + scroll or a pinch zoom into it, a click zooms where you click, and you drag it to see the rest |
 | **Original**, at the top | read beside the paper's PDF |
 | **Save**, at the top | keep the page as one file, as Markdown at the level you read, or only your notes |
-| **Aa**, at the top | light or dark, the default or paper style, the text's size, serif or sans-serif, the line spacing, the column's width, and which margins show |
+| **Aa**, at the top | light or dark, the default, paper or e-ink style, the text's size, serif or sans-serif, the line spacing, the column's width, and which margins show |
 | `F` | focus: the text alone, the bars back at the screen's edge |
 | **Full screen**, in **Aa** | the window fills the screen (⌃⌘F on a Mac, F11 on Windows) |
 | Select text | highlight, write a note, or ask |
@@ -323,13 +323,15 @@ TextFold is a tool, and its license covers its code. When you share a file or a 
 
 ## What's new
 
+- **December 13, 2026:** an e-ink style, and where arXiv papers are read from.
 - **December 8, 2026:** add a text shared with you to your own TextFold.
 - **December 7, 2026:** share a text by a link.
 - **November 6, 2026:** your notes in one place, and recaps of them (beta); the original PDF zooms.
-- **November 2, 2026:** fix a PDF's text where you read it, and see what changed.
 
 <details>
 <summary>Each update in full, and earlier ones</summary>
+
+- **December 13, 2026: an e-ink style, and where arXiv papers are read from.** **Aa** has an **E-ink** style: white and black, lines dark enough to show, and nothing moving, so a level change goes straight there. In Settings, under the PDF engine, choose where an arXiv paper is read from first: arXiv's HTML (as before), ar5iv's, or its PDF; when the first has no copy, the next is tried, and a paper with no HTML on arxiv.org is now read from ar5iv. The original PDF keeps its zoom when you open it again. The ChatGPT bridge starts by itself when a model on it is asked and it is not running, as after a restart. Conference notices and author notes in arXiv's HTML no longer show as text. Thanks to [@ymt200120](https://github.com/ymt200120).
 
 - **December 8, 2026: add a text shared with you to your own TextFold.** On a shared link's page, click **Add to my TextFold**; or paste the link into New, or drop in the HTML file the page downloads. The text comes into your library as it was shared, with its levels, translations, the notes sent with it and its PDF, and no model is asked. Without TextFold, the page says where to get it. [Share by a link ↑](#share-by-a-link)
 

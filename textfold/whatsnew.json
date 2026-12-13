@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.10.61",
+    "en": [
+      ["🖋 New: an E-ink style", "In Aa, choose E-ink: white and black, lines dark enough to show, and nothing moving. A level change goes straight there, which an e-ink screen shows without smears."],
+      ["Choose where an arXiv paper is read from", "In Settings, under the PDF engine: arXiv's HTML first (as before), ar5iv's, or the paper's PDF. When the first has no copy, TextFold tries the next. A paper with no HTML on arxiv.org is now read from ar5iv."],
+      ["The original PDF keeps its zoom", "Zoom the pages beside the text once, and they stay that large when you open them again or switch languages."],
+      ["The ChatGPT bridge starts by itself", "After a restart of the computer, the first call to a model on the bridge starts it again, where Codex is signed in."],
+      ["Some stability improvements", ""]
+    ],
+    "zh": [
+      ["🖋 新功能：墨水屏风格", "在 Aa 里选「墨水屏」：纯白背景、纯黑文字、线条加深，所有动画都关掉。切换层级时直接跳到目标层级，墨水屏上不留残影。"],
+      ["可以选择 arXiv 论文从哪里读取", "在设置的 PDF 引擎里选：先读 arXiv 的 HTML（和以前一样）、ar5iv，或者论文的 PDF。前一个没有这篇时，自动试下一个。arxiv.org 上没有 HTML 的论文，现在会从 ar5iv 读取。"],
+      ["原文 PDF 记住缩放", "在正文旁边把原文放大一次，之后关掉再打开、或者切换语言，都保持这个大小。"],
+      ["ChatGPT 本地桥会自己启动", "电脑重启后，第一次用到本地桥上的模型时，TextFold 会先把它启动起来（需要电脑上已登录 Codex）。"],
+      ["做了一定的稳定性修改", ""]
+    ]
+  },
+  {
     "version": "0.10.59",
     "en": [
       ["🔗 New: share a text by a link, folded in any browser", "Click Share on the reading page and TextFold makes a link to the text. The people you send it to need no TextFold: they open it in a browser and fold it level by level, on a phone too.\n- You choose what goes with it: your highlights by default; notes, AI answers and the original PDF (up to 10 MB) only when you tick them.\n- The link expires after 14 days and the page is deleted; you can take it down before then.\n- They can download the whole text as one file and read it offline.\nBefore a group meeting, or to show your supervisor what you marked, one link is enough ✨", {"media": "share-en.webp"}],
