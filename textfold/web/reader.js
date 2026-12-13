@@ -846,10 +846,12 @@
     };
     later(step);
   }
+  // what is at the reading line; between two paragraphs (their margins), the nearest: with none, what was redrawn was
+  // taken from the top of the paper and the page not held where the reader is (#153: thrown far from it)
   function viewAnchor() {
-    const col = docEl.getBoundingClientRect();
-    const el = document.elementFromPoint(col.left + Math.min(col.width / 2, 260), innerHeight * 0.35);
-    return el && el.closest('.u, .hd');
+    const col = docEl.getBoundingClientRect(), y = innerHeight * 0.35;
+    const el = document.elementFromPoint(col.left + Math.min(col.width / 2, 260), y);
+    return (el && el.closest('.u, .hd')) || unitNearest(y);
   }
 
   // units within `above` px over and `below` px under the viewport
@@ -930,19 +932,20 @@
     el = el && el.closest('.u, .hd, figure.fig, .chunk');
     if (el && el.matches('figure.fig')) el = el.querySelector('.u') || el;
     if (el && el.matches('.chunk')) el = el.querySelector('.hd');
-    if (!el || !docEl.contains(el)) {
-      let best = null, bd = Infinity;
-      for (const u of unitEl.values()) {
-        const r = visibleRect(u); if (!r) continue;
-        const d = r.top > y ? r.top - y : r.bottom < y ? y - r.bottom : 0;
-        if (d < bd) { bd = d; best = u; }
-        if (r.top > y + 2000) break;
-      }
-      el = best;
-    }
+    if (!el || !docEl.contains(el)) el = unitNearest(y);
     if (!el) return null;
     const r = el.getBoundingClientRect();
     return { el, y, frac: r.height ? Math.min(1, Math.max(0, (y - r.top) / r.height)) : 0 };
+  }
+  function unitNearest(y) {   // the unit nearest a line on screen
+    let best = null, bd = Infinity;
+    for (const u of unitEl.values()) {
+      const r = visibleRect(u); if (!r) continue;
+      const d = r.top > y ? r.top - y : r.bottom < y ? y - r.bottom : 0;
+      if (d < bd) { bd = d; best = u; }
+      if (r.top > y + 2000) break;
+    }
+    return best;
   }
 
   // Motion from `before` (a snapshot) to the page as it is now. Timed: it plays at once (a paragraph opening,
@@ -1058,7 +1061,10 @@
     perf('p.snapshot', t0); t0 = performance.now();
     // zooming out shrinks the text, pulling units from a few screens away into view: give them tokens too
     const reach = innerHeight * (to < from ? 3 : 1.2);
-    const hot = unitsNear(reach, reach);
+    let hot = unitsNear(reach, reach);
+    // zooming in, what can be on screen after is the anchor's neighbours in reading order, not all that is on screen
+    // now (from the Topic map, most of the paper: laid out word by word at Full and then scrolled away, #153)
+    if (to > from) { const nb = bandAround(anchor, K_BAND[to], new Set()); hot = new Set([...hot].filter((u) => nb.has(u))); }
     // mid-gesture, a narrow band: the next level is a moment away, and what comes on screen is drawn anyway
     const band = to === 0 ? null : bandAround(anchor, holding ? Math.min(12, K_BAND[to]) : K_BAND[to], hot);
     level = to;
@@ -1066,6 +1072,7 @@
     docEl.dataset.level = to;
     document.documentElement.dataset.level = to;
     renderAll(hot, band);
+    settleTransitions();   // (as the stage's commit: a section's padding sliding to the new level's moved the anchor after it was set)
     perf('p.render', t0); t0 = performance.now();
     settle(anchor);
     for (let i = 0; i < 3 && drawStaleInView(M); i++) settle(anchor);
@@ -1093,30 +1100,35 @@
     docEl.dataset.level = from;
     document.documentElement.dataset.level = from;
     renderAll(from === 0 ? null : bandAround(anchor, 8, new Set()), from === 0 ? null : bandAround(anchor, K_BAND[from], new Set()));
+    settleTransitions();
     settle(anchor);
     for (let i = 0; i < 3 && drawStaleInView(160); i++) settle(anchor);
   }
+  // A jump is one motion straight there (the reader sees the words fold, not one page swapped for another). A level
+  // arrived at mid-gesture goes on to the next from the next frame, not in the same task (#153: a pinch past several
+  // levels in one frame laid them all out at once).
   function apply() {
-    if (stage && stageFrame()) return;
+    if (stage) { stageFrame(); return; }   // (the stage at its last keyframe: the live page goes on from the next frame)
     if (!tr) {
       if (Math.abs(pos - level) < 1e-3) return;
-      if (!stageOff && stageBegin() && stageFrame()) return;
+      if (!stageOff && stageBegin()) { stageFrame(); return; }
       prepare(aimLevel !== null && aimLevel !== level ? aimLevel : pos < level ? level - 1 : level + 1);
     }
     const t = progress();
-    if (t >= 1 - 1e-3) {   // arrived; if the position goes on, so does the zoom
+    if (t >= 1 - 1e-3) {   // arrived; if the position goes on, so does the zoom, from the next frame (tick), on the same point
+      const { anchor } = tr;
       scrub(1); finish();
       if (aimLevel === level) aimLevel = null;
-      if (Math.abs(pos - level) > 1e-3) apply();
+      if (Math.abs(pos - level) > 1e-3 && anchor && anchor.el.isConnected) aimAnchor = anchor;
       return;
     }
     if (t < 0) {           // turned back past the level it started from
       revert();
-      if (Math.abs(pos - level) > 1e-3) apply();
       return;
     }
     scrub(t);
   }
+  const behind = () => !stage && !tr && Math.abs(pos - level) > 1e-3;   // the page a level or more behind the position
   function tick(now) {
     rafId = 0;
     const dt = lastT ? Math.min(50, now - lastT) : 16;
@@ -1125,7 +1137,7 @@
     if (Math.abs(goal - pos) < 0.004 || reduced) pos = goal;   // (no motion asked for, or an e-ink screen: there at once)
     apply();
     placeThumb();
-    if (pos !== goal) rafId = requestAnimationFrame(tick);
+    if (pos !== goal || behind()) rafId = requestAnimationFrame(tick);
     else { lastT = 0; rest(); }
   }
   const kick = () => { if (mapShown) mapAway(); if (!rafId) rafId = requestAnimationFrame(tick); };
@@ -1148,7 +1160,7 @@
     }
     stageOff = false;
     busy = false;
-    aimLevel = null;
+    aimLevel = aimAnchor = null;
     gesturePoint = null;
     document.documentElement.classList.remove('morphing');
     updateBar();
