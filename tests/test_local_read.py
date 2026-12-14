@@ -4,12 +4,13 @@ Windows reads a file saved as GBK and a German one a file saved as Windows-1252 
 Run from the repo root:
     python3 -m unittest discover tests
 """
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from textfold import local
+from textfold import local, office
 
 
 class ReadTest(unittest.TestCase):
@@ -32,6 +33,22 @@ class ReadTest(unittest.TestCase):
     def test_a_german_file_is_never_read_as_chinese(self):
         self.assertNotIn("黵", self.read("für".encode("cp1252"), "cp1252"))
         self.assertNotIn("黵", self.read("für".encode("cp1252"), "utf-8"))   # a Mac: stand-ins, not Chinese
+
+    def test_utf16_with_its_bom_whatever_the_system(self):
+        # (PowerShell's > and Notepad's "Unicode" write this; Windows-1252 read it as "ÿþ#" with a NUL after each letter)
+        text = "# عنوان\r\n\r\nمرحبا بالعالم\r\n"
+        for cp in ("cp936", "cp1252", "cp1256", "utf-8"):
+            self.assertEqual(self.read(text.encode("utf-16"), cp), text)
+            self.assertEqual(self.read(b"\xfe\xff" + text.encode("utf-16-be"), cp), text)
+
+    def test_a_utf16_table_is_read(self):
+        # (Excel's "Unicode Text" is a tab-separated file in UTF-16LE with a BOM; it was a bad-file)
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "names.txt"
+            f.write_bytes("الاسم\tالمدينة\r\nعلي\tبغداد\r\n".encode("utf-16"))
+            out = office.convert(f, Path(tmp) / "out", "tsv")
+            got = json.loads((out / "structured_content.json").read_text(encoding="utf-8"))
+        self.assertIn("<td>بغداد</td>", got["pages"][0]["blocks"][0]["content"])
 
     def test_the_codepage_is_the_systems(self):
         self.assertTrue(local._codepage())

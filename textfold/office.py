@@ -25,7 +25,7 @@ from pathlib import Path
 from lxml import etree
 from lxml import html as lhtml
 
-from . import omml
+from . import local, omml
 from .pdfdoc import CAPTION, _unwrap as _plain
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -702,6 +702,9 @@ def _xlsx(path, doc):
 
 
 def _decode(data):
+    text = local.utf16_text(data)
+    if text is not None:
+        return text
     for enc in ("utf-8-sig", "gb18030", "cp1252"):
         try:
             return data.decode(enc)
