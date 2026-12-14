@@ -12,6 +12,7 @@ and the notes and links on it, as they were. (Documents stored before keep the i
 their text is replaced.)
 """
 import base64
+import codecs
 import difflib
 import hashlib
 import json
@@ -409,11 +410,26 @@ def _codepage():
     return store.codepage()
 
 
+def utf16_text(data):
+    """The text of UTF-16 bytes that start with their BOM (Notepad's "Unicode", a PowerShell redirect, Excel's "Unicode
+    Text"), else None. No codepage tells it from its own: Windows-1252 reads it as "ÿþ" with a NUL after each letter."""
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        try:
+            return data.decode("utf-16")
+        except UnicodeDecodeError:   # (a BOM and no UTF-16 after it: read as any other file)
+            return None
+    return None
+
+
 def _read(p):
-    """A text file as text: UTF-8 first (the encoding of the web, and of this app's own files), then the system's own
-    codepage (a Windows file saved in its locale), and as UTF-8 with stand-ins when neither holds. The BOM comes off
-    with -sig. (Not GBK whatever the system: a German file read as GBK turns "für" into "f黵".)"""
+    """A text file as text: UTF-16 where its BOM says so, else UTF-8 first (the encoding of the web, and of this app's
+    own files), then the system's own codepage (a Windows file saved in its locale), and as UTF-8 with stand-ins when
+    neither holds. The BOM comes off with -sig. (Not GBK whatever the system: a German file read as GBK turns "für" into
+    "f黵".)"""
     data = p.read_bytes()
+    text = utf16_text(data)
+    if text is not None:
+        return text
     for enc in dict.fromkeys(("utf-8-sig", _codepage())):
         try:
             return data.decode(enc)
