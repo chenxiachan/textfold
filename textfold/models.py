@@ -9,7 +9,9 @@ reader's choice, else Claude Code's sonnet when Claude Code is here, else the fi
 """
 import json
 import os
-import shutil
+import tempfile
+import time
+from pathlib import Path
 
 from . import agents, bridges, providers
 from .store import HOME, OLD_HOMES, read_text
@@ -35,9 +37,7 @@ def load_settings():
          "lang": None}   # the reader's language as the page last told it (the page keeps its own: pf-ui-lang), for other programs
     old_home = next((h for h in OLD_HOMES if (h / "settings.json").exists()), None)
     if not SETTINGS.exists() and old_home:   # from before the name TextFold: copied, kept
-        SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(old_home / "settings.json", SETTINGS)
-        os.chmod(SETTINGS, 0o600)
+        _write((old_home / "settings.json").read_bytes())
     if SETTINGS.exists():
         old = json.loads(read_text(SETTINGS))
         s.update({k: v for k, v in old.items() if k in s})
@@ -62,9 +62,35 @@ def import_thoughtdag_env(s):
 
 
 def save_settings(s):
-    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS.write_text(json.dumps(s, indent=1, ensure_ascii=False), encoding="utf-8")
-    os.chmod(SETTINGS, 0o600)
+    _write(json.dumps(s, indent=1, ensure_ascii=False).encode("utf-8"))
+
+
+def _write(data):
+    """The settings' file, put in place whole: another request reading it meanwhile finds the old one or the new, never
+    half of one, and a write that fails leaves the keys that were there. Made readable by its owner alone (mkstemp),
+    not made so afterwards. A settings.json that is a link (to a folder of dotfiles) stays one."""
+    f = Path(os.path.realpath(SETTINGS))
+    f.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=f.parent, prefix=".settings-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        _replace(tmp, f)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _replace(tmp, f):
+    for wait in (0.02, 0.05, 0.1, 0.2, None):
+        try:
+            return os.replace(tmp, f)
+        except PermissionError:   # (Windows: refused while another request has the file open to read it)
+            if os.name != "nt" or wait is None:
+                raise
+            time.sleep(wait)
 
 
 def provider_list(s, live=None):
