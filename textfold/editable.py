@@ -14,7 +14,7 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
-from .fetch import image_name
+from .fetch import image_name, image_names
 from .semantic import HEAD_NUM, _label_id
 
 MARKS = {"ltx_font_bold": "**", "ltx_font_italic": "*"}
@@ -36,6 +36,7 @@ class _Writer:
     def __init__(self, doc, pictures=None):
         self.doc, self.notes, self.pictures = doc, [], pictures
         self.base = doc["meta"].get("html_url") or ""   # (an arXiv page's figures are named from it: fetch.fetch_images)
+        self.names = image_names(doc.get("images") or [])
         html ="".join(a["html"] for a in doc["atoms"].values()) + "".join(b.get("html") or "" for b in doc["blocks"])
         self.linked = set(re.findall(r'href="#([^"]+)"', html + (doc.get("bib") or "")))
         # a numbered formula named by its label (\\label: eq-<id>), a link to it, or to a row of it, going there
@@ -57,7 +58,7 @@ class _Writer:
 
     def picture(self, src):
         """A page's picture named from its address (an arXiv paper's): the copy the reader keeps beside it, or where it is."""
-        name = image_name(src)
+        name = self.names.get(src) or image_name(src)
         kept = next((f for f in (self.pictures / name, self.pictures / f"{name}.webp") if f.is_file()), None) if self.pictures else None
         return f"img/{kept.name}" if kept else urljoin(self.base, src) if self.base else src
 
