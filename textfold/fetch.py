@@ -1,6 +1,7 @@
 """Download a paper's arXiv HTML (LaTeXML) and its metadata, once; and every download of TextFold's (urlread): a
 network that drops a connection now and then is asked again, rather than ending the import."""
 import email.utils
+import hashlib
 import http.client
 import json
 import re
@@ -10,6 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections import Counter
 from html import unescape
 from pathlib import Path
 
@@ -157,6 +159,15 @@ def image_name(src):
     return re.sub(r"[^\w.\-]", "_", src.split("/")[-1])
 
 
+def image_names(srcs):
+    """The name each of a page's figures is kept under: image_name's, and for those of different folders that share one
+    (a/plot.png, b/plot.png) each with a mark of its own address, or one would be shown in the other's place. (As
+    file names are compared on a Mac or Windows: Plot.png is plot.png.)"""
+    of = {s: image_name(s) for s in srcs}
+    count = Counter(n.lower() for n in of.values())
+    return {s: f"{hashlib.sha256(s.encode()).hexdigest()[:8]}-{n}" if count[n.lower()] > 1 else n for s, n in of.items()}
+
+
 def fetch_images(srcs, base_url, out_dir: Path):
     """Download figure images next to the built page, four at a time, each kept smaller (picture.py; one kept before
     that, as it came, stays as it is); returns {original src: local path}."""
@@ -165,9 +176,10 @@ def fetch_images(srcs, base_url, out_dir: Path):
     from . import picture
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    names = image_names(srcs)
 
     def one(s):
-        name = image_name(s)
+        name = names[s]
         f = next((g for g in (out_dir / name, out_dir / (name + ".webp")) if g.exists()), None)
         if f is None:
             data, kept = picture.compact(get(urllib.parse.urljoin(base_url, s))[0], name)
