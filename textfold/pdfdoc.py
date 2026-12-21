@@ -81,6 +81,15 @@ def _local_links(s):
     return LOCAL_LINK.sub(lambda m: m.group(1) if m.group(1) is not None else m.group(2), s)
 
 
+def _code_block(content):
+    """A code block in Markdown: MinerU's accurate tier already wraps some code blocks in ```lang ... ``` fences, so
+    wrapping them unconditionally leaves an extra closing fence that swallows the rest of the paper into a code block."""
+    m = re.match(r"^(`{3,}|~{3,})([^\n]*)\n(.*)\n\1[ \t]*$", content, re.S)
+    lang, body = (m.group(2).strip().replace("`", ""), m.group(3)) if m else ("", content)
+    fence = "`" * max(3, max((len(x) for x in re.findall(r"`+", body)), default=0) + 1)
+    return f"{fence}{lang}\n{body}\n{fence}"
+
+
 def _table_html(content):
     """A table as HTML: MinerU gives it as HTML or as a Markdown table."""
     c = _text(content)
@@ -366,7 +375,7 @@ def to_markdown(sc, name="", crops=None, want=None):
             notes.append(content)
             continue
         if kind == "code":
-            out.append("```\n" + content + "\n```")
+            out.append(_code_block(content))
             continue
         if content:
             out.append(content)
