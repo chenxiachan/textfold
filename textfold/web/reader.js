@@ -3505,26 +3505,44 @@
   // paragraphs, a bullet each at the written levels and a paragraph each at Brief and Full. The marks chosen sit
   // under their paragraph (or section, or the title) as the notes' own file writes them; a highlight alone, in the
   // author's words that Brief and Full show, is marked in them (==…==) instead. At Topic it is an outline: the
-  // headings and the paragraphs' topics, which an outliner or a mind-map plugin draws as a map
-  function docMarkdown(kinds) {
+  // headings and the paragraphs' topics, which an outliner or a mind-map plugin draws as a map.
+  // all: every level in one file, Topic to Full, each a part of its own (# Topic …) with the text's headings one step
+  // under it; the paragraphs opened in place do not count there. Each mark comes once, in the part of the level it was
+  // made at (a written line's, else Full), not once in every part
+  function docMarkdown(kinds, all = false) {
     const m = D.meta, t = T[ui], title = m.name || (m.titles && m.titles[lang]) || m.title;
-    const out = mdHead(title, [`level: ${LEVEL_NAMES[level]}`, `lang: ${lang}`], null);
-    out.push(`*${t.levels[level]} · ${BRAND}*`, '');
+    const out = mdHead(title, [all ? `levels: [${LEVEL_NAMES.join(', ')}]` : `level: ${LEVEL_NAMES[level]}`, `lang: ${lang}`], null);
+    out.push(`*${all ? t.levels.join(' · ') : t.levels[level]} · ${BRAND}*`, '');
     const mine = new Map();
     for (const n of inOrder(kinds)) { const k = keyOf(n.anchor); if (!mine.has(k)) mine.set(k, []); mine.get(k).push(n); }
+    out.push(...(mine.get('¶') || []).flatMap((n) => noteMd(n, false)));
+    if (!all) levelMd(out, level, levelOf, mine, 1);
+    else {
+      const made = (n) => (n.anchor.shown ? n.anchor.level : 4);
+      for (let lv = 0; lv <= 4; lv++) {
+        out.push(`# ${t.levels[lv]}`, '');
+        levelMd(out, lv, () => lv, new Map([...mine].map(([k, ns]) => [k, ns.filter((n) => made(n) === lv)])), 2);
+      }
+    }
+    out.push('---', '', `*Made with [${BRAND}](${REPO})*`, '');
+    return out.join('\n').replace(/\n{3,}/g, '\n\n');
+  }
+  // the text at a level, into out: lv, the level of the sections' summaries and of what is dropped; levelAt(uid),
+  // each paragraph's own; mine, the marks by where they sit; top, the highest heading it may use (2 under a level's
+  // own # heading: a text's sections are ## already, the title having the #)
+  function levelMd(out, lv, levelAt, mine, top) {
     const notesAt = (k) => (mine.get(k) || []).flatMap((n) => noteMd(n, false));
-    out.push(...notesAt('¶'));
     const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
     for (const c of D.chunks) {
       const sc = secs.get(c.id);
-      if (!sc || (level < 4 && sc.sec.classList.contains('ref'))) continue;   // (dropped at the folded levels, as on the page)
-      if (c.num || c.title) out.push(`${'#'.repeat(Math.min(6, c.level || 2))} ${headingOf(c)}`, '');
-      const sum = level <= 2 ? summaryOf(c) : '';
+      if (!sc || (lv < 4 && sc.sec.classList.contains('ref'))) continue;   // (dropped at the folded levels, as on the page)
+      if (c.num || c.title) out.push(`${'#'.repeat(Math.min(6, Math.max(top, c.level || 2)))} ${headingOf(c)}`, '');
+      const sum = lv <= 2 ? summaryOf(c) : '';
       if (sum) out.push(`**${sum}**`, '');
       out.push(...notesAt(`§${c.id}`));
       let list = false;   // (bullets that follow one another: one list)
       for (const uid of c.units) {
-        const L = levelOf(uid), u = U[uid], marks = mine.get(uid) || [], under = [];
+        const L = levelAt(uid), u = U[uid], marks = mine.get(uid) || [], under = [];
         let text = unitEl.has(uid) ? piecesText(pieces(uid, L)) : '';
         for (const n of marks) {
           const a = n.anchor, ex = kindOf(n) === 'hl' && (a.shown ? L <= 2 && shownAt(a) && flat(a.shown.exact) : L >= 3 && flat(a.quote && a.quote.exact)), at = ex ? text.indexOf(ex) : -1;
@@ -3542,8 +3560,6 @@
       }
       if (list) out.push('');
     }
-    out.push('---', '', `*Made with [${BRAND}](${REPO})*`, '');
-    return out.join('\n').replace(/\n{3,}/g, '\n\n');
   }
   // PDF of the paper as it stands: the level being read (with the paragraphs opened in place), the highlights, and
   // the notes and conversations under their paragraphs; a line naming the level on top, the TextFold mark at the
@@ -3627,9 +3643,9 @@
     for (const n of notes) if (shown(n.anchor)) counts[kindOf(n)]++;
     const total = counts.hl + counts.note + counts.ask;
     if (!total && sv.what === 'marks') sv.what = 'whole';
-    const fmts = sv.what === 'whole' ? [...(D.app ? ['html'] : []), 'pdf', 'md'] : ['html', 'pdf', 'md', 'json'];   // (a page that is a file already prints)
+    const fmts = sv.what === 'whole' ? [...(D.app ? ['html'] : []), 'pdf', 'md', 'mdall'] : ['html', 'pdf', 'md', 'json'];   // (a page that is a file already prints)
     if (!fmts.includes(sv.fmt)) sv.fmt = fmts[0];
-    const fmtName = { html: t.sv_html, pdf: sv.what === 'whole' ? t.sv_pdf_level.replace('{level}', t.levels[level]) : t.sv_pdf, md: sv.what === 'whole' ? t.sv_md_level.replace('{level}', t.levels[level]) : t.sv_md, json: t.sv_json };
+    const fmtName = { html: t.sv_html, pdf: sv.what === 'whole' ? t.sv_pdf_level.replace('{level}', t.levels[level]) : t.sv_pdf, md: sv.what === 'whole' ? t.sv_md_level.replace('{level}', t.levels[level]) : t.sv_md, mdall: t.sv_md_all, json: t.sv_json };
     const radio = (name, value, label, sub, off) => `<label class="sv-opt${off ? ' off' : ''}"><input type="radio" name="${name}" value="${value}"` +
       `${sv[name] === value ? ' checked' : ''}${off ? ' disabled' : ''}><span><b>${esc(label)}</b>${sub ? `<em>${esc(sub)}</em>` : ''}</span></label>`;
     const box = (k, label) => `<label class="sv-box${counts[k] ? '' : ' off'}"><input type="checkbox" name="kind" value="${k}"` +
@@ -3832,6 +3848,7 @@
     }
     const whole = sv.what === 'whole';
     const [file, type, make] = whole && sv.fmt === 'md' ? [`${name} (${t.levels[level]}).md`, 'text/markdown', () => docMarkdown(kinds)]
+      : whole && sv.fmt === 'mdall' ? [`${name} (${t.levels[0]}–${t.levels[4]}).md`, 'text/markdown', () => docMarkdown(kinds, true)]
       : whole ? [`${name}.html`, 'text/html', async () => {   // made by the server: the levels, the languages, the notes chosen
         working();
         const r = await fetch('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' },
