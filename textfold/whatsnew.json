@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.10.63",
+    "en": [
+      ["📑 New: every level in one Markdown file", "In Save, choose Markdown, all levels: Topic to Full in one file, each level a part of its own with the text's sections under it. Each of your marks comes once, at the level you made it."],
+      ["Code blocks in PDFs read by MinerU", "A code block that MinerU had already marked no longer turns the rest of the paper into code."],
+      ["Text files saved as UTF-16", "A text file or table saved as UTF-16 (Notepad's \"Unicode\", Excel's \"Unicode Text\") is read as written."],
+      ["Some stability improvements", "Two figures of one name in an arXiv paper each keep their own picture, and a crash while the settings are saved no longer loses them."]
+    ],
+    "zh": [
+      ["📑 新功能：所有层级存进一个 Markdown 文件", "在「保存」里选「Markdown（所有层级）」：从主题到全文放在一个文件里，每层一部分，正文的章节在各层下面。你的标注每条只出现一次，在你标它的那一层。"],
+      ["MinerU 读出的 PDF 代码块", "MinerU 已经标好的代码块，不会再把论文后面的正文都变成代码。"],
+      ["UTF-16 文本文件", "存成 UTF-16 的文本文件和表格（记事本的「Unicode」、Excel 的「Unicode 文本」）能正常读取了。"],
+      ["做了一定的稳定性修改", "arXiv 论文里同名的两张图各自显示；保存设置时程序崩溃，也不会再丢失设置。"]
+    ]
+  },
+  {
     "version": "0.10.61",
     "en": [
       ["🖋 New: an E-ink style", "In Aa, choose E-ink: white and black, lines dark enough to show, and nothing moving. A level change goes straight there, which an e-ink screen shows without smears."],

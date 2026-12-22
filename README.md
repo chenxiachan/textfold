@@ -192,7 +192,7 @@ Your questions can go to a stronger model than the one that writes the levels: *
 | Click a paragraph | open just that paragraph |
 | Click a figure | see it enlarged; **−** and **+**, ⌘ / Ctrl + scroll or a pinch zoom into it, a click zooms where you click, and you drag it to see the rest |
 | **Original**, at the top | read beside the paper's PDF |
-| **Save**, at the top | keep the page as one file, as Markdown at the level you read, or only your notes |
+| **Save**, at the top | keep the page as one file, as Markdown at the level you read or at every level, or only your notes |
 | **Aa**, at the top | light or dark, the default, paper or e-ink style, the text's size, serif or sans-serif, the line spacing, the column's width, and which margins show |
 | `F` | focus: the text alone, the bars back at the screen's edge |
 | **Full screen**, in **Aa** | the window fills the screen (⌃⌘F on a Mac, F11 on Windows) |
@@ -311,7 +311,7 @@ An agent in a browser that offers WebMCP, a draft web standard (tried in Codex's
 
 ## Save a page
 
-**Save**, at the top of the reader, keeps a page as one HTML file that opens anywhere without a server: its levels, the notes you choose and, if you like, its original PDF to read beside it. It can also keep the whole text as Markdown at the level you are reading, your notes under their paragraphs (at Topic, an outline that a mind-map plugin draws), or only your notes, as a page, a PDF, Markdown for Obsidian or JSON. From the command line, the page without your notes:
+**Save**, at the top of the reader, keeps a page as one HTML file that opens anywhere without a server: its levels, the notes you choose and, if you like, its original PDF to read beside it. It can also keep the whole text as Markdown at the level you are reading, your notes under their paragraphs (at Topic, an outline that a mind-map plugin draws), or at every level in one file, or only your notes, as a page, a PDF, Markdown for Obsidian or JSON. From the command line, the page without your notes:
 
 ```bash
 python3 -m textfold export 2512.23916
@@ -323,13 +323,15 @@ TextFold is a tool, and its license covers its code. When you share a file or a 
 
 ## What's new
 
+- **December 23, 2026:** every level in one Markdown file.
 - **December 13, 2026:** an e-ink style, and where arXiv papers are read from.
 - **December 8, 2026:** add a text shared with you to your own TextFold.
 - **December 7, 2026:** share a text by a link.
-- **November 6, 2026:** your notes in one place, and recaps of them (beta); the original PDF zooms.
 
 <details>
 <summary>Each update in full, and earlier ones</summary>
+
+- **December 23, 2026: every level in one Markdown file.** In **Save**, choose **Markdown, all levels**: Topic to Full in one file, each level a part of its own with the text's sections under it, and each of your marks once, at the level you made it. A code block that MinerU had already marked no longer turns the rest of a PDF into code. A text file or table saved as UTF-16 (Notepad's "Unicode", Excel's "Unicode Text") is read as written. Two figures of one name in an arXiv paper each keep their own picture, and a crash while the settings are saved no longer loses them. Thanks to [@lerone-b](https://github.com/lerone-b), [@cybernomadvv](https://github.com/cybernomadvv), [@skewballfox](https://github.com/skewballfox) and [@alialrikabi313](https://github.com/alialrikabi313).
 
 - **December 13, 2026: an e-ink style, and where arXiv papers are read from.** **Aa** has an **E-ink** style: white and black, lines dark enough to show, and nothing moving, so a level change goes straight there. In Settings, under the PDF engine, choose where an arXiv paper is read from first: arXiv's HTML (as before), ar5iv's, or its PDF; when the first has no copy, the next is tried, and a paper with no HTML on arxiv.org is now read from ar5iv. The original PDF keeps its zoom when you open it again. The ChatGPT bridge starts by itself when a model on it is asked and it is not running, as after a restart. Conference notices and author notes in arXiv's HTML no longer show as text. Thanks to [@ymt200120](https://github.com/ymt200120).
 
