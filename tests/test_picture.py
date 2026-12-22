@@ -17,7 +17,7 @@ from unittest import mock
 
 from PIL import Image
 
-from textfold import fetch, local, picture
+from textfold import editable, fetch, local, picture
 
 
 def photo(w, h, mode="RGB", fmt="PNG", **kw):
@@ -99,6 +99,21 @@ class Ways(unittest.TestCase):
             self.assertEqual(len(calls), 2)   # (not downloaded again)
         self.assertEqual(sorted(f.name for f in self.img.iterdir()), ["old.png", "x1.png.webp", "x2.png.webp"])
         self.assertEqual((self.img / "old.png").read_bytes(), self.big)
+
+    def test_figures_of_one_name_in_two_folders(self):
+        srcs = ["v1/a/plot.png", "v1/b/plot.png", "v1/b/Plot.png", "v1/x1.png"]
+        sent = {f"https://arxiv.org/html/{s}": photo(40, 30 + i) for i, s in enumerate(srcs)}
+        self.img.mkdir()
+        (self.img / "plot.png").write_bytes(sent["https://arxiv.org/html/v1/a/plot.png"])   # kept before: whose, unknown
+        with mock.patch.object(fetch, "get", lambda url: (sent[url], url)):
+            got = fetch.fetch_images(srcs, "https://arxiv.org/html/", self.img)
+            self.assertEqual(len({p.lower() for p in got.values()}), 4)
+            for s in srcs:
+                self.assertEqual((self.img.parent / got[s]).read_bytes(), sent[f"https://arxiv.org/html/{s}"], s)
+            self.assertEqual(got["v1/x1.png"], "img/x1.png")   # (a name of its own stays as it was)
+        doc = {"meta": {"html_url": "https://arxiv.org/html/"}, "atoms": {}, "blocks": [], "images": srcs}
+        writer = editable._Writer(doc, self.img)   # (the text to edit names each as it is kept)
+        self.assertEqual([writer.picture(s) for s in srcs], [got[s] for s in srcs])
 
     def test_other_documents(self):
         images = local.Images(self.img, None)
