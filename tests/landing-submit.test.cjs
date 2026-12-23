@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'textfold', 'web', 'app.js'), 'utf8');
-const startCode = app.slice(app.indexOf('    async function start(ref, label, langOf) {'),
+const startCode = app.slice(app.indexOf('    async function start(ref,'),
   app.indexOf('    // a file that needs the engine:'));
 const formCode = app.slice(app.indexOf('    form.onsubmit = async (e) => {'),
   app.indexOf('    // a file, from the drop zone'));
@@ -17,7 +17,7 @@ function landing({ model = true, submit = async () => ({ status: 'queued' }), ap
   const form = {};
   const location = { href: '/' };
   const context = vm.createContext({
-    form, err, card, location, sel: { value: 'en' }, modelName: model ? 'model' : '',
+    form, err, card, location, destination: () => null, sel: { value: 'en' }, modelName: model ? 'model' : '',
     document: { getElementById: id => id === 'ref' ? input : null },
     t: () => ({ bad_ref: 'Invalid URL', no_model: 'No model', shared_getting: 'Bringing it in' }),
     fail: text => { err.textContent = text; err.hidden = false; },

@@ -6,7 +6,14 @@
   const bootEl = document.getElementById('boot');
   const BOOT = bootEl ? JSON.parse(bootEl.textContent) : {};
   const readerEl = document.getElementById('paper-data');
-  const DATA = readerEl ? JSON.parse(readerEl.textContent) : null;
+  const DATA = readerEl?.textfoldDocument || null;
+  const EMBED = new URLSearchParams(location.search).get('embed') === '1';
+  if (EMBED) document.documentElement.classList.add('tf-embed');
+  function parentWorkspace() {
+    if (!EMBED) return null;
+    try { return window.parent.__tfLib || null; }
+    catch { return null; }
+  }
   const PAPER = DATA ? DATA.meta : null;   // the paper open in the reader, if any
   const NOTES_PAGE = !!document.getElementById('nb-main');   // the notes page (notes.js), in the app as the landing is
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } } };
@@ -84,7 +91,7 @@
   }
   let papers = BOOT.papers || [];
   // a job started elsewhere on the page (a record being written, notes.js): the sidebar shows it at once
-  document.addEventListener('tf-jobs', () => { api('/api/jobs').then((j) => { jobs = j; renderSidebar(); startPolling(); }).catch(() => {}); });
+  document.addEventListener('tf-jobs', () => startPolling());
   // a document of the library to be named (notes.js: one just made), in the sidebar, as its menu's Rename does
   document.addEventListener('tf-rename', (e) => { const pid = e.detail && e.detail.paper; if (!pid) return; setCollapsed(false); if (folders.of[pid]) folded.delete(folders.of[pid]); editDocName(pid); });
   // a document made elsewhere on the page (the notes page's records, notes.js): the library again, the new one shown
@@ -151,6 +158,8 @@
   const mins = (s) => new Intl.NumberFormat(I18N.htmlLang(uiLang), { style: 'unit', unit: 'minute', unitDisplay: 'short' }).format(Math.floor(s / 60));
   const stageOf = (j, T) => {
     const st = j.stage === 'convert' && j.file && !/\.pdf$/i.test(j.file) ? 'convert-file' : j.stage;   // a Word file, a picture
+    if (st === 'audit') return `全文渲染审核 ${j.done || 0}/${j.total || 0}`;
+    if (st === 'generation-gaps') return `仍有 ${j.done || 0} 段内容或批次缺失，可继续生成补齐`;
     if (j.kind === 'record' && !j.stopping) return T.nb_stage_write;
     if (j.stopping) return T.stopping;
     const ran = j.ran >= 60 ? ` · ${mins(j.ran)}` : '', quiet = j.quiet >= 120 ? ` · ${T.job_quiet.replace('{t}', mins(j.quiet))}` : '';
@@ -161,6 +170,7 @@
   const jobName = (j, T) => (j.kind === 'install' ? T.engine : j.title || j.pid);
   let lastSidebar = '';
   function renderSidebar() {
+    if (EMBED) return;
     stale = false;
     const T = t();
     const listed = new Set(papers.map((p) => p.id));
@@ -194,7 +204,8 @@
     const order = sortOrder(), when = (p) => (order === 'opened' ? p.opened || p.added : p.added) || p.updated;
     const docs = order === 'kind' ? papers : [...papers].sort((a, b) => when(b) - when(a));
     // the reader's folders first (inside one another; a document in one at most), then the documents in none
-    const fs = folders.folders, loose = docs.filter((p) => !folders.of[p.id]);
+    const collections = indexCollections(docs, folders);
+    const fs = folders.folders, loose = collections.loose;
     const today = new Date().setHours(0, 0, 0, 0);
     const since = (p) => { const at = when(p) * 1000; return at >= today ? 0 : Date.now() - at < 7 * 864e5 ? 1 : Date.now() - at < 30 * 864e5 ? 2 : 3; };
     const groups = (order !== 'kind' ? [[0, T.d_today], [1, T.d_week], [2, T.d_month], [3, T.d_older]].map(([k, name]) => [name, loose.filter((p) => since(p) === k)])
@@ -203,13 +214,13 @@
     const named = (value) => `<input class="sb-fname-in" value="${esc(value)}" placeholder="${esc(T.f_name)}" aria-label="${esc(T.f_name)}" maxlength="80" spellcheck="false">`;
     const fresh = (parent) => (editing === 'new' && within === parent ? `<div class="sb-folder"><div class="sb-frow">${named('')}</div></div>` : '');
     // a folder: its folders, then its documents; its count, the documents in it and in the folders inside it
-    const folder = (f) => {
-      const ps = docs.filter((p) => folders.of[p.id] === f.id), subs = kidsOf(f.id), shut = folded.has(f.id), under = inside(f.id);
+    const folder = (node) => {
+      const f = node.folder, shut = folded.has(f.id);
       const head = editing === f.id ? named(f.name)
         : `<button type="button" class="sb-fhead" aria-expanded="${!shut}">${CHEV}${FOLDER}<span class="sb-fname">${esc(f.name)}</span>` +
-          `<span class="sb-fn">${docs.filter((p) => under.has(folders.of[p.id])).length}</span></button>` +
+          `<span class="sb-fn">${node.count}</span></button>` +
           `<button type="button" class="sb-fmenu" aria-label="${esc(T.f_actions)}" title="${esc(T.f_actions)}">⋯</button>`;
-      const inner = fresh(f.id) + subs.map(folder).join('') + ps.map(item).join('');
+      const inner = fresh(f.id) + node.children.map(folder).join('') + node.papers.map(item).join('');
       return `<div class="sb-folder${shut ? ' shut' : ''}" data-folder="${f.id}"><div class="sb-frow"${editing === f.id ? '' : ' draggable="true"'}>${head}</div>` +
         `<div class="sb-fitems">${inner || `<div class="sb-fempty">${esc(T.f_empty)}</div>`}</div></div>`;
     };
@@ -217,7 +228,7 @@
       ? groups.map(([name, ps]) => `<div class="sb-group">${esc(name)}</div>${ps.map(item).join('')}`).join('')
       : loose.map(item).join('');
     const listed_ = papers.length || fs.length || editing
-      ? fresh(null) + kidsOf(null).map(folder).join('') +
+      ? fresh(null) + collections.roots.map(folder).join('') +
         (fs.length ? `<div class="sb-out">${esc(T.f_out)}</div>` : '') + `<div class="sb-loose">${kinds}</div><div class="sb-nomatch" hidden>${esc(T.sb_nomatch)}</div>`
       : '';
     const pend = (j) => `<div class="sb-row" data-q="${esc(fold(`${jobName(j, T)} ${j.pid}`))}"><div class="sb-item pending"><span class="sb-t">${esc(jobName(j, T))}</span>` +
@@ -771,14 +782,18 @@
     polling = null;
     try {
       const before = new Map(jobs.map((j) => [j.id, j.status]));
+      const readable = new Set(jobs.filter(j => j.readable).map(j => j.id));
       jobs = await api('/api/jobs');
-      let finished = false;
+      let libraryChanged = false;
       for (const j of jobs) {
         const cb = watchers.get(j.id);
         if (cb) cb(j);
-        if (before.get(j.id) !== j.status && (j.status === 'done' || j.status === 'error' || j.status === 'stopped')) finished = true;
+        if ((j.readable && !readable.has(j.id)) || (before.get(j.id) !== j.status && !live(j))) libraryChanged = true;
       }
-      if (finished) papers = await api('/api/papers');
+      if (libraryChanged && !EMBED) {
+        [papers, folders] = await Promise.all([api('/api/papers'), api('/api/folders')]);
+        window.__tfLib?.refreshPapers(papers, folders);
+      }
       for (const j of jobs) {   // (a record just written: the library again, its folder open, it shown)
         if (j.kind === 'record' && j.status === 'done' && j.pid && before.get(j.id) && before.get(j.id) !== 'done') {
           document.dispatchEvent(new CustomEvent('tf-library', { detail: { paper: j.pid } }));
@@ -795,8 +810,8 @@
     renderSidebar(); onUpdate(job); startPolling();
     return job;
   }
-  async function submit(paper, lang, force, onUpdate) {
-    return watch(await api('/api/generate', { paper, lang, force: !!force }), onUpdate);
+  async function submit(paper, lang, force, onUpdate, folder) {
+    return watch(await api('/api/generate', { paper, lang, force: !!force, folder }), onUpdate);
   }
   // what a PDF says it is, read in the browser: an arXiv id from its margin stamp, a DOI from its metadata or its
   // first page. Only the first page: the second is often the references, full of other papers' ids.
@@ -820,11 +835,11 @@
   }
   // a file to the server: a PDF with what it says it is (the paper online, or a conversion, or a wait for the engine);
   // a Word file, an e-book, a picture, converted the same way
-  async function uploadFile(file, lang) {
+  async function uploadFile(file, lang, folder) {
     let refs = [];
     if (isPdf(file)) try { refs = await refsOf(file); } catch { /* a PDF pdf.js cannot open: the engine may still read it */ }
     const r = await fetch('/api/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream',
-      'X-Name': encodeURIComponent(file.name), 'X-Lang': lang, 'X-Refs': encodeURIComponent(JSON.stringify(refs)) } });
+      ...(folder ? { 'X-Folder': folder } : {}), 'X-Name': encodeURIComponent(file.name), 'X-Lang': lang, 'X-Refs': encodeURIComponent(JSON.stringify(refs)) } });
     const d = await r.json();
     if (!r.ok || d.error) throw new Error(d.error || r.statusText);
     return d;
@@ -837,13 +852,13 @@
   const extOf = (name) => ((/\.([a-z0-9]+)$/i.exec(name || '') || [])[1] || '').toLowerCase();
   const forEngine = (file) => isPdf(file) || ENGINE_EXT.includes(extOf(file.name));
   const isText = (file) => TEXT_EXT.includes(extOf(file.name));
-  async function importFile(file, lang) {
+  async function importFile(file, lang, folder) {
     if (file.size > 100 * 1024 * 1024) throw new Error('too-large');
-    if (forEngine(file)) return uploadFile(file, lang);
+    if (forEngine(file)) return uploadFile(file, lang, folder);
     if (!isText(file)) throw new Error('not-supported');
     const text = await file.text();
     if (!text.trim()) throw new Error('empty');
-    return api('/api/import', { name: file.name, text });
+    return api('/api/import', { name: file.name, text, folder });
   }
   // File selection, drop and browser tools share the upload dispatch and PDF reference discovery.
   window.TFUploads = { importFile, isText,
@@ -855,7 +870,7 @@
   // each, with its stop). Files given while others are still going up wait for them. Says what came of them: how many
   // were taken, the uploads that wait for the PDF engine, and each file not taken with why.
   let adding = Promise.resolve();
-  function addFiles(files, lang, step) {
+  function addFiles(files, lang, step, folder) {
     const run = adding.then(async () => {
       const got = { taken: 0, engine: [], skipped: [] };
       for (const [k, file] of files.entries()) {
@@ -866,10 +881,10 @@
         if (why) { got.skipped.push([file.name, why]); continue; }
         try {
           if (isText(file)) {
-            const r = await importFile(file, lang);
+            const r = await importFile(file, lang, folder);
             await submit(r.paper, lang, false, () => {});
           } else {
-            const d = await importFile(file, lang);
+            const d = await importFile(file, lang, folder);
             if (d.needs === 'engine') { got.engine.push(d.upload); continue; }
             watch(d.job, () => {});
           }
@@ -1043,7 +1058,7 @@
     dlg.querySelector('.stp-x').onclick = dlg.querySelector('.wn-ok').onclick = () => dlg.close();
     dlg.showModal();
   }
-  api('/api/whatsnew').then((w) => {
+  if (!parentWorkspace()) api('/api/whatsnew').then((w) => {
     if (!w.updated) return;
     if (w.news.length) showNews(w.news);
     else {   // (a quiet release: that it is installed, for a moment)
@@ -1056,7 +1071,105 @@
   }).catch(() => {});
 
   // ── on a reader page: generate a language, or regenerate the current one ──
+  async function showQuickLibrary() {
+    const button = document.querySelector('.topbar .brand-home');
+    const dialog = h('dialog', 'quick-library');
+    dialog.setAttribute('aria-label', '快速切换论文');
+    dialog.innerHTML = `<header><strong>快速切换论文</strong>
+      <button type="button" class="ql-close" aria-label="关闭快速文库">×</button></header>
+      <input type="search" aria-label="搜索论文" placeholder="搜索标题、作者、编号…" autofocus>
+      <div class="ql-papers" aria-live="polite"></div>
+      <footer><a href="/" class="ql-home">打开完整文库</a></footer>`;
+    document.body.append(dialog);
+    const query = dialog.querySelector('input');
+    const list = dialog.querySelector('.ql-papers');
+    const workspace = parentWorkspace();
+    const opened = new Set(workspace?.openPapers().map(({ id }) => id));
+    const render = (items) => {
+      const q = query.value.trim().toLowerCase();
+      const sorted = [...items].sort((a, b) =>
+        Number(opened.has(b.id)) - Number(opened.has(a.id)) ||
+        (b.opened || b.added || 0) - (a.opened || a.added || 0));
+      const entries = sorted.filter((p) => [p.id, p.name, p.title, p.titles?.zh, ...(p.authors || [])]
+        .join(' ').toLowerCase().includes(q));
+      list.replaceChildren(...entries.map((p) => {
+        const label = h('button', 'ql-paper');
+        label.type = 'button';
+        const name = h('span', 'ql-title');
+        name.textContent = p.name || p.titles?.[readLang] || p.title || p.id;
+        label.append(name);
+        if (p.id === PAPER.id || opened.has(p.id)) {
+          const badge = h('small');
+          badge.textContent = p.id === PAPER.id ? '当前' : '已打开';
+          label.append(badge);
+        }
+        label.onclick = () => {
+          dialog.close();
+          if (p.id === PAPER.id) return;
+          if (workspace) workspace.openPaper(p.id);
+          else {
+            const lang = p.langs?.includes(readLang) ? readLang : p.langs?.[0] || readLang;
+            location.href = `/p/${encodeURIComponent(p.id)}?lang=${encodeURIComponent(lang)}`;
+          }
+        };
+        return label;
+      }));
+      if (!entries.length) list.textContent = '没有匹配的论文。';
+    };
+    dialog.querySelector('.ql-close').onclick = () => dialog.close();
+    dialog.querySelector('.ql-home').onclick = (event) => {
+      if (!workspace) return;
+      event.preventDefault();
+      dialog.close();
+      workspace.showLibrary();
+    };
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      button?.setAttribute('aria-expanded', 'false');
+    });
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+    button?.setAttribute('aria-expanded', 'true');
+    dialog.showModal();
+    let items = workspace?.listPapers() || papers;
+    query.oninput = () => render(items);
+    dialog.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      const rows = [...list.querySelectorAll('.ql-paper')];
+      const at = rows.indexOf(event.target);
+      if (!rows.length || (event.target !== query && at < 0)) return;
+      if (event.key === 'Enter' && event.target === query) {
+        event.preventDefault();
+        rows[0].click();
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const next = event.key === 'ArrowDown' ? rows[Math.min(at + 1, rows.length - 1)] : rows[at - 1];
+        (next || query).focus();
+      }
+    });
+    if (items.length || workspace) render(items);
+    if (!workspace) {
+      if (!items.length) list.textContent = '正在读取文库…';
+      try {
+        items = await api('/api/papers');
+        if (dialog.open) render(items);
+      } catch {
+        if (dialog.open && !items.length) list.textContent = '暂时无法读取文库。';
+      }
+    }
+  }
+
   if (PAPER) {
+    const brand = document.querySelector('.topbar .brand-home');
+    if (brand) {
+      brand.title = '快速切换论文';
+      brand.setAttribute('aria-haspopup', 'dialog');
+      brand.setAttribute('aria-expanded', 'false');
+      brand.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        showQuickLibrary();
+      });
+    }
     const toast = h('div', 'gen-toast'); toast.hidden = true; toasts.append(toast);
     // a Markdown file dropped on a paper's page: stored, then generated from the landing (?start=)
     const say = (msg, ms) => {   // (ms: a message that goes by itself, which says what went wrong)
@@ -1088,6 +1201,8 @@
     document.addEventListener('drop', async (e) => {
       if (!e.dataTransfer.files.length) return;
       e.preventDefault();
+      const workspace = parentWorkspace();
+      if (workspace) { workspace.importFiles([...e.dataTransfer.files]); return; }
       if (e.dataTransfer.files.length > 1) { dropFiles([...e.dataTransfer.files]); return; }
       const file = e.dataTransfer.files[0];
       if (forEngine(file)) {
@@ -1173,7 +1288,7 @@
       }
       try { if (u) sessionStorage.setItem('pf-keep', JSON.stringify({ pid: PAPER.id, uid: u.dataset.u, top: u.getBoundingClientRect().top, level: R && R.level })); } catch { /* private window */ }
       if (R && lang !== R.lang) { store.set(UI_KEY, lang); tellLang(lang); }   // a language just made: the reader's goes with it
-      location.href = `/p/${PAPER.id}?lang=${encodeURIComponent(lang)}`;
+      location.href = `/p/${PAPER.id}?lang=${encodeURIComponent(lang)}${EMBED ? "&embed=1" : ""}`;
     }
     const src = PAPER.source || {};
     if ((src.kind === 'pdf' && src.tier !== 'accurate') || (src.kind === 'file' && src.tier === 'fast')) {
@@ -1507,8 +1622,10 @@
       },
     };
     const modelsIn = api('/api/models').then((d) => { modelData = d; modelName = d.selectedName || ''; askName = d.askName || ''; renderSidebar(); }).catch(() => {});
-    api('/api/papers').then((p) => { papers = p; renderSidebar(); }).catch(() => {});
-    api('/api/folders').then((f) => { folders = f; renderSidebar(); }).catch(() => {});
+    if (!EMBED) {
+      api('/api/papers').then((p) => { papers = p; renderSidebar(); }).catch(() => {});
+      api('/api/folders').then((f) => { folders = f; renderSidebar(); }).catch(() => {});
+    }
     api('/api/jobs').then((j) => {
       jobs = j;
       renderSidebar();
@@ -1529,7 +1646,6 @@
     if (!landing) return;   // (another page of the app: the notes page)
     const T = t();
     document.documentElement.lang = I18N.htmlLang(uiLang);
-    document.getElementById('h-tagline').textContent = T.hero;
     document.getElementById('ref').placeholder = T.placeholder;
     document.getElementById('ref').setAttribute('aria-label', T.placeholder);
     document.getElementById('l-lang').textContent = T.read_in;
@@ -1600,6 +1716,17 @@
     renderTop();
   }
   if (landing) {
+    const addDialog = landing.closest('dialog');
+    const destination = () => window.__tfLib?.currentFolder();
+    function revealAdd() {
+      if (addDialog && !addDialog.open) {
+        if (window.__tfLib) window.__tfLib.showAdd(); else addDialog.showModal();
+      }
+    }
+    document.addEventListener('tf:import-files', (event) => {
+      revealAdd();
+      if (!event.detail.some((file) => /\.tex$/i.test(file.name))) openFiles(event.detail);
+    });
     const sel = document.getElementById('lang');
     for (const [code, name] of Object.entries(READ)) sel.append(Object.assign(h('option'), { value: code, textContent: name }));
     sel.value = readLang;
@@ -1643,16 +1770,19 @@
           <span class="sb-prog"><i style="width:${pct(j)}%"></i></span>${note ? `<div class="jc-n">${esc(note)}</div>` : ''}`;
         card.querySelector('.jc-stop').onclick = () => stopJob(j.id);
         // readable (parsed, or converted): the paper opens in its own words now, and its levels come in while it is read
-        if (j.pid && (j.status === 'done' || (j.readable && j.status === 'running'))) location.href = `/p/${j.pid}?lang=${encodeURIComponent(j.lang || sel.value)}`;
+        if (j.pid && (j.status === 'done' || (j.readable && j.status === 'running'))) {
+          latest = null;
+          showFromLanding(j.pid, j.lang || sel.value);
+        }
       };
       return cb;
     }
-    async function start(ref, label, langOf) {
+    async function start(ref, label, langOf, folder = destination()) {
       const lang = langOf || sel.value, mine = {};
       latest = mine;
       card.hidden = false;
       try {
-        await submit(ref, lang, false, onCard(label, mine));
+        await submit(ref, lang, false, onCard(label, mine), folder);
         return true;
       } catch (x) { card.hidden = true; fail(errText(x.message)); return false; }
     }
@@ -1684,15 +1814,24 @@
       card.hidden = false;
       card.innerHTML = `<div class="jc-t">${esc(file.name)}</div><div class="jc-s">${esc(isPdf(file) ? t().pdf_reading : t().file_reading)}</div><span class="sb-prog"><i style="width:4%"></i></span>`;
       try {
-        const d = await importFile(file, lang);
+        const d = await importFile(file, lang, destination());
         if (latest !== mine) return;
         took(d, file.name, mine, lang);
       } catch (x) { card.hidden = true; fail(errText(x.message)); }
     }
     // the server's reply to a file: the engine it waits for, the document read already, or the job that reads it
+    async function showFromLanding(pid, lang) {
+      if (window.__tfLib) {
+        if (!addDialog.open) return;
+        if (await window.__tfLib.openFromLanding(pid, lang)) { card.hidden = true; return; }
+        fail('论文已处理，但暂时无法在文库中打开。');
+        return;
+      }
+      location.href = `/p/${encodeURIComponent(pid)}?lang=${encodeURIComponent(lang)}`;
+    }
     function took(d, name, mine, lang) {
       if (d.needs === 'engine') { engineCard(d.upload, name); return; }
-      if (d.paper) { location.href = `/p/${d.paper}?lang=${encodeURIComponent(lang)}`; return; }   // read already
+      if (d.paper) { showFromLanding(d.paper, lang); return; }   // read already
       watch(d.job, onCard(d.via === 'online' ? null : name, mine, d.via === 'online' ? t().pdf_online.replace('{ref}', d.ref) : ''));
     }
     // an item of the Zotero library (zotero.py): its paper online, generated as a link is; else its file, read as a
@@ -1704,11 +1843,12 @@
       card.hidden = false;
       card.innerHTML = `<div class="jc-t">${esc(title)}</div><div class="jc-s">${esc(t().file_reading)}</div><span class="sb-prog"><i style="width:4%"></i></span>`;
       try {
-        const d = await api('/api/zotero/read', { item, lang });
+        const folder = destination();
+        const d = await api('/api/zotero/read', { item, lang, folder });
         if (latest !== mine) return;
         if (d.ref) {
           if (!modelName) { card.hidden = true; fail(t().no_model); return; }
-          start(d.ref, title);
+          start(d.ref, title, lang, folder);
           return;
         }
         took(d, d.name || title, mine, lang);
@@ -1721,7 +1861,7 @@
       err.hidden = true;
       const input = document.getElementById('ref'), ref = input.value.trim();
       if (SHARED.test(ref)) { receive(ref, input); return; }   // (its levels come with it: no model needed)
-      if (!/\d{4}\.\d{4,5}|PMC\d{4,}|PPR\d{4,}|10\.\d{4,9}\/\S|^https?:\/\/[^\s/]+\.[^\s/]+/i.test(ref)) { fail(t().bad_ref); return; }   // an arXiv or Europe PMC id, a DOI, any web page's link
+      if (!/\d{4}\.\d{4,5}|[a-z.-]+\/\d{7}(?:v\d+)?\b|PMID\s*[:：]?\s*\d+|PMC\d{4,}|PPR\d{4,}|10\.\d{4,9}\/\S|^https?:\/\/[^\s/]+\.[^\s/]+/i.test(ref)) { fail(t().bad_ref); return; }   // an arXiv or Europe PMC id, a DOI, any web page's link
       if (!modelName) { fail(t().no_model); return; }   // connect a model first (the card below)
       // queued: the box is free for the next link. A link that was refused (bad, no model) stays in it to be
       // fixed; one the reader has already typed over while it waited is the reader's, and stays
@@ -1751,8 +1891,9 @@
       if (!isText(file)) { fail(t().md_only); return; }
       if (!modelName) { fail(t().no_model); return; }
       try {
-        const r = await importFile(file, sel.value);
-        start(r.paper, r.title);
+        const folder = destination(), lang = sel.value;
+        const r = await importFile(file, lang, folder);
+        start(r.paper, r.title, lang, folder);
       } catch (x) { fail(errText(x.message)); }
     }
     // several at once: they go in one after another, and the card says what came of them; the page stays here, the
@@ -1768,7 +1909,7 @@
         if (latest !== mine) return;
         card.innerHTML = `<div class="jc-t">${esc(T.fl_adding.replace('{k}', k + 1).replace('{n}', files.length))}</div><div class="jc-s">${esc(file.name)}</div>` +
           `<span class="sb-prog"><i style="width:${Math.round((100 * k) / files.length) + 4}%"></i></span>`;
-      });
+      }, destination());
       if (latest !== mine) return;   // (something started since has the card; the files are in the sidebar)
       const [head, lines, not] = filesSaid(got, files.length, T);
       card.innerHTML = `<div class="jc-head"><div class="jc-t">${esc(head)}</div><button type="button" class="jc-stop jc-close">${esc(T.close)}</button></div>` +
@@ -1781,7 +1922,7 @@
     }
     const fileIn = document.getElementById('file'), zone = document.getElementById('dropzone');
     fileIn.multiple = true;
-    fileIn.accept = [...ENGINE_EXT, ...TEXT_EXT].map((x) => `.${x}`).join(',');
+    fileIn.accept = [...ENGINE_EXT, ...TEXT_EXT, 'tex'].map((x) => `.${x}`).join(',');
     zone.title = [...ENGINE_EXT, ...TEXT_EXT].filter((x) => !['htm', 'mht', 'jpeg', 'tif', 'markdown', 'mdown'].includes(x)).map((x) => `.${x}`).join(' ');
     zone.onclick = () => fileIn.click();
     fileIn.onchange = () => { openFiles(fileIn.files); fileIn.value = ''; };   // (openFiles copies the list first)
@@ -1790,14 +1931,18 @@
     document.addEventListener('drop', (e) => {
       if (!e.dataTransfer.files.length) return;
       e.preventDefault();
+      revealAdd();
       openFiles(e.dataTransfer.files);
     });
     renderLanding();
     // a first visit: how TextFold works, once (not when arriving mid-way: a file to generate, or back from OpenRouter)
     if (window.TFTutorial && !window.TFTutorial.seen() && !/[?&](start|receive)=/.test(location.search) && !location.hash.startsWith('#or-'))
-      setTimeout(() => { if (!document.querySelector('dialog[open]')) window.TFTutorial.open(uiLang); }, 350);
+      setTimeout(() => {
+        if (document.activeElement === document.body && !document.querySelector('dialog[open]')) window.TFTutorial.open(uiLang);
+      }, 350);
     // a file dropped on a paper's page comes here, stored already: generate it (?start=<id>&t=<title>)
     const started = new URLSearchParams(location.search);
+    if (['start', 'zotero', 'engine', 'follow'].some((key) => started.has(key))) revealAdd();
     if (started.get('start')) {
       history.replaceState(null, '', '/');
       if (modelName) start(started.get('start'), started.get('t')); else fail(t().no_model);

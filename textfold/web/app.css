@@ -603,3 +603,30 @@ dialog.settings.news { width: min(560px, calc(100vw - 32px)); }
 .zl-no { flex: none; font-size: 12px; color: var(--faint); }
 @media (max-width: 720px) { .zl-body { grid-template-columns: 1fr; height: auto; } .zl-tree { max-height: 30vh; } .zl-items { max-height: 50vh; } }
 .ca-form .st-meta.ok { color: var(--r-result); }
+
+/* A workspace pane supplies its own document navigation. */
+html.app.tf-embed { --rail: 0px; }
+html.app.tf-embed #sidebar, html.app.tf-embed .topbar .tagline { display: none; }
+html.app.tf-embed:not(.landing) .topbar { padding-left: 14px; }
+
+/* Compact library opened with the reader's TextFold mark. */
+.brand-home[aria-haspopup="dialog"]:hover { color: var(--accent); }
+.quick-library { box-sizing: border-box; width: min(440px, calc(100vw - 20px)); max-height: calc(100dvh - 16px);
+  border: 1px solid var(--line); border-radius: 12px; padding: 0; color: var(--ink);
+  background: var(--card); font: 13px/1.4 var(--sans); box-shadow: var(--pop); }
+.quick-library[open] { display: flex; flex-direction: column; }
+.quick-library::backdrop { background: rgb(24 20 28 / .34); }
+.quick-library > header, .quick-library > footer { flex: none; padding: 8px 12px; }
+.quick-library > header { display: flex; justify-content: space-between; align-items: center; }
+.quick-library > footer { border-top: 1px solid var(--line); }
+.ql-close { border: 0; background: transparent; color: var(--muted); font: 18px/1 var(--sans);
+  width: 24px; height: 24px; border-radius: 6px; cursor: pointer; }
+.ql-close:hover { background: var(--surface); color: var(--ink); }
+.quick-library input { flex: none; margin: 0 12px 6px; min-width: 0; padding: 6px 8px; font: inherit;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.ql-papers { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: 4px 6px 8px; }
+.ql-paper { display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%;
+  padding: 7px 6px; border: 0; border-radius: 6px; text-align: left; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.ql-paper:hover, .ql-paper:focus-visible { background: var(--accent-soft); }
+.ql-title { overflow-wrap: anywhere; }
+.ql-paper small { color: var(--muted); white-space: nowrap; }

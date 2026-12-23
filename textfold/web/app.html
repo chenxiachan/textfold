@@ -8,18 +8,151 @@
 {{HEAD}}
 <link rel="stylesheet" href="/static/reader.css">
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/library.css">
 </head>
 <body>
+<div id="lib" hidden>
+  <div class="lib-tb">
+    <div class="lib-brand">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="2.4" rx="1.2" fill="currentColor"/><rect x="2" y="8.8" width="11" height="2.4" rx="1.2" fill="currentColor" opacity=".45"/><rect x="2" y="14.6" width="5" height="2.4" rx="1.2" fill="currentColor" opacity=".9"/></svg>
+      <span>TextFold</span>
+    </div>
+    <div class="lib-tabs"></div>
+    <div class="lib-tb-r">
+      <select class="lib-split" id="lib-split" aria-label="阅读布局">
+        <option value="1">单篇</option>
+        <option value="2">两篇并排</option>
+        <option value="3">三篇对照</option>
+        <option value="4">四篇网格</option>
+      </select>
+      <button type="button" class="lib-control" id="lib-ai-toggle" aria-controls="lib-ai" aria-expanded="false">DeepSeek</button>
+      <details id="lib-actions">
+        <summary class="lib-control">更多</summary>
+        <div class="lib-action-list">
+          <a href="/notes" target="_blank" rel="noopener">笔记总览</a>
+          <button type="button" id="lib-settings">设置</button>
+          <button type="button" id="lib-share">打包选中的论文</button>
+          <button type="button" id="lib-import">导入分享包</button>
+        </div>
+      </details>
+      <input type="file" id="lib-import-file" accept=".zip" hidden>
+    </div>
+  </div>
+  <div class="lib-transfer" hidden>
+    <span role="status"></span><progress aria-label="分享包上传进度"></progress>
+    <button type="button" class="lib-control">取消上传</button>
+  </div>
+  <div class="lib-content">
+  <div class="lib-main">
+  <div class="lib-reader-shell">
+  <div class="lib-work">
+    <aside class="lib-lp">
+      <div class="lib-lp-h">我的文库</div>
+      <div class="lib-tree"></div>
+      <div class="lib-lp-f"><button type="button" id="lib-new-folder">＋ 新建集合</button></div>
+    </aside>
+    <section class="lib-mp">
+      <div class="lib-bar">
+        <div class="lib-qbox">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.4"/><path d="M10.4 10.4L14 14"/></svg>
+          <input class="lib-q" id="lib-q" type="search" aria-label="搜索文库" placeholder="搜索标题、作者、编号…" spellcheck="false">
+        </div>
+        <select class="lib-sort" id="lib-sort">
+          <option value="added">添加时间</option>
+          <option value="opened">最近打开</option>
+          <option value="title">标题</option>
+          <option value="notes">笔记数</option>
+        </select>
+      </div>
+      <div class="lib-table">
+        <div class="lib-thead"><span>标题</span><span>作者</span><span>年份</span><span>添加</span><span>语言</span></div>
+        <div class="lib-rows"></div>
+      </div>
+      <footer class="lib-foot">
+        <span class="lib-foot-n"></span>
+        <div class="lib-foot-actions"><button type="button" class="lib-control" id="lib-batch">批量导入</button>
+          <button type="button" class="lib-add" id="lib-add">＋ 添加论文</button></div>
+      </footer>
+    </section>
+  </div>
+  <div class="lib-stage" hidden></div>
+  <aside class="lib-rp" aria-labelledby="lib-detail-heading" hidden>
+    <header class="lib-rp-h"><strong id="lib-detail-heading">论文详情</strong>
+      <button type="button" class="pane-x" id="lib-detail-close" aria-label="关闭论文详情">×</button>
+    </header>
+    <div class="lib-detail">
+      <div class="lib-rp-empty" hidden><b></b> 条已选中。<br>
+        <button type="button" class="dt-move-all">移动到集合…</button></div>
+      <div class="lib-dt" hidden><h3 class="dt-title"></h3><p class="dt-sub" hidden></p>
+        <dl>
+          <dt>编号</dt><dd data-field="id"></dd>
+          <dt>作者</dt><dd data-field="authors"></dd>
+          <dt>语言</dt><dd data-field="langs"></dd>
+          <dt>集合</dt><dd data-field="folder"></dd>
+          <dt>添加</dt><dd data-field="added"></dd>
+          <dt>打开</dt><dd data-field="opened"></dd>
+          <dt>笔记</dt><dd data-field="notes"></dd>
+          <dt><label for="lib-dt-name">名称</label></dt><dd><input id="lib-dt-name" form="lib-rename-form" placeholder="自定义名称（留空用原标题）"></dd>
+        </dl>
+        <form class="lib-acts" id="lib-rename-form">
+          <button type="button" class="primary lib-open">打开阅读</button>
+          <button type="submit" class="lib-rename">改名</button>
+          <button type="button" class="danger lib-del">删除</button>
+        </form>
+        <div class="lib-move"><label for="lib-dt-move">移动到集合</label>
+          <select id="lib-dt-move"></select></div>
+      </div>
+    </div>
+  </aside>
+  </div>
+  </div>
+  <aside class="lib-ai" id="lib-ai" aria-label="DeepSeek 论文问答" hidden>
+    <header class="ai-head"><strong>DeepSeek</strong>
+      <button type="button" class="lib-control" id="ai-new">新对话</button>
+      <button type="button" class="pane-x" id="ai-close" aria-label="关闭 DeepSeek">×</button>
+    </header>
+    <details class="ai-scope"><summary id="ai-scope-summary">论文来源</summary>
+      <div id="ai-sources"></div>
+      <p>发送时将所选论文的正文或相关段落发给 DeepSeek。</p>
+    </details>
+    <div class="ai-feed" id="ai-feed"></div>
+    <div class="ai-status" id="ai-status" role="status"></div>
+    <form class="ai-compose" id="ai-form">
+      <textarea id="ai-question" rows="3" maxlength="4000" aria-label="问题" placeholder="这些论文的主要假设有什么不同？"></textarea>
+      <div><button type="submit" class="lib-add" id="ai-send">发送</button>
+      <button type="button" class="lib-control" id="ai-stop" hidden>停止</button></div>
+    </form>
+  </aside>
+  </div>
+</div>
 <aside id="sidebar"></aside>
+<dialog id="lib-batch-dialog" aria-labelledby="lib-batch-heading">
+  <header class="lib-add-head"><h1 id="lib-batch-heading">批量导入论文</h1>
+    <form method="dialog"><button class="pane-x" aria-label="关闭批量导入">×</button></form></header>
+  <form id="lib-batch-form">
+    <label for="batch-text">粘贴论文编号、链接或参考文献</label>
+    <textarea id="batch-text" rows="5" placeholder="arXiv:1706.03762&#10;https://doi.org/10.1093/nar/gkaa994&#10;PMC7778976" required></textarea>
+    <small id="batch-parent"></small>
+    <label><input type="checkbox" id="batch-create" checked> 为本次导入新建集合</label>
+    <label id="batch-name-row">集合名称 <input type="text" id="batch-name" maxlength="80" required></label>
+    <div class="batch-submit"><span id="batch-error" role="alert"></span><button class="lib-add" type="submit">开始导入</button></div>
+  </form>
+  <section id="batch-report" hidden>
+    <label for="batch-history">最近 30 次导入记录</label>
+    <select id="batch-history"></select><p role="status"></p>
+    <details><summary>查看明细</summary><ul></ul></details>
+    <button type="button" class="lib-control" id="batch-retry" hidden></button></section>
+</dialog>
+<dialog id="lib-add-dialog" aria-labelledby="lib-add-heading">
 <main id="landing">
+  <header class="lib-add-head"><h1 id="lib-add-heading">添加论文 <small id="lib-add-to"></small></h1>
+    <form method="dialog"><button type="submit" class="pane-x" aria-label="关闭添加论文">×</button></form>
+  </header>
   <div class="ui-top">
   <button type="button" class="ui-help" id="ui-help"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M6.3 6.3a1.8 1.8 0 1 1 2.5 1.65c-.5.22-.8.6-.8 1.15v.35"/><circle cx="8" cy="11.4" r=".4" fill="currentColor"/></svg><span id="ui-help-t"></span></button>
   <label class="ui-lang" id="ui-lang-box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.7 1.8 2.5 3.9 2.5 6.2S9.7 12.4 8 14.2C6.3 12.4 5.5 10.3 5.5 8S6.3 3.6 8 1.8z"/></svg><select id="ui-lang"></select></label>
   </div>
   <section class="hero">
-    <svg class="hero-mark" viewBox="0 0 20 20" aria-hidden="true"><rect class="m1" x="2" y="3" width="16" height="2.4" rx="1.2"/><rect class="m2" x="2" y="8.8" width="11" height="2.4" rx="1.2"/><rect class="m3" x="2" y="14.6" width="5" height="2.4" rx="1.2"/></svg>
-    <h1>TextFold</h1>
-    <p class="lede" id="h-tagline"></p>
     <form id="newform" autocomplete="off">
       <div class="bar">
         <svg class="bar-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 11.5l3-3"/><path d="M10.6 5.4l1.1-1.1a3 3 0 0 1 4.2 4.2l-1.1 1.1"/><path d="M9.4 14.6l-1.1 1.1a3 3 0 0 1-4.2-4.2l1.1-1.1"/></svg>
@@ -39,10 +172,14 @@
     <div id="jobcard" class="jobcard" hidden></div>
   </section>
 </main>
+</dialog>
 <script id="boot" type="application/json">{{BOOT}}</script>
 <script src="/static/i18n.js"></script>
 <script src="/static/tutorial.js"></script>
+<script src="/static/collection-index.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/library.js"></script>
+<script src="/static/paper-chat.js"></script>
 <script src="/static/webmcp.js"></script>
 </body>
 </html>

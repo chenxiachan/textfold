@@ -5,7 +5,7 @@
   // Unsupported browsers keep the existing reader path, without parsing another copy of the paper.
   if (!mc) return;
   const data = document.getElementById('paper-data');
-  const D = data ? JSON.parse(data.textContent) : null;
+  const D = data?.textfoldDocument || null;
   const api = async (path, body) => {
     const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const value = await r.json();
