@@ -58,6 +58,7 @@ def read_text(f):
         return text
     return text.replace("\r\n", "\n").replace("\r", "\n")
 from .fetch import paper_id
+from .identifiers import ARCHIVE, LEGACY, PMID_PREFIX
 from .parse import parse
 
 ROOT = Path(__file__).resolve().parent.parent   # the project folder, when run from a clone of it
@@ -87,7 +88,7 @@ OLD_HOMES = (Path.home() / ".paperfold", Path.home() / ".dynamic-reader")
 # (github.py: gh-<owner>--<repository>), a PDF read by the PDF engine (pdfdoc.py: pdf-<file hash>) or another file it
 # read (a Word file, an e-book, a picture: doc-<file hash>), any other web page (webpage.py: web-<host>-<address hash>)
 # or a text someone shared by a link (received.py: shared-<the shared page's own id>)
-ARXIV_ID = re.compile(r"\d{4}\.\d{4,5}")
+ARXIV_ID = re.compile(rf"\d{{4}}\.\d{{4,5}}|arxiv-{ARCHIVE}_\d{{7}}")
 IMPORTED_ID = re.compile(r"md-[a-z0-9]+(?:-[a-z0-9]+)*|pmc\d{4,9}|ppr\d{4,9}|(?:biorxiv|medrxiv)-[0-9.]{3,40}|wiki-[a-z][a-z-]{1,15}-\d{1,10}"
                          r"|gh-[a-z0-9-]{1,39}--[a-z0-9._-]{1,100}|(?:pdf|doc)-[0-9a-f]{16}|web-[a-z0-9-]{1,40}-[0-9a-f]{12}"
                          r"|shared-[0-9a-f]{12}")
@@ -116,6 +117,10 @@ def resolve(ref):
         if not (IMPORTED_ID.fullmatch(ref) and has(ref)):
             raise ValueError(f"no such document: {ref}")
         return ref
+    if ARXIV_ID.fullmatch(ref):
+        return ref
+    if re.fullmatch(rf"(?:arxiv:\s*)?{LEGACY}(?:v\d+)?", ref, re.I):
+        return paper_id(ref)
     owner, repo = github.ref_of(ref)
     if owner:
         return github.pid_of(owner, repo)
@@ -130,6 +135,8 @@ def resolve(ref):
     if bdoi:
         server, _ = biorxiv.find(bdoi, server)
         return biorxiv.pid_of(server, bdoi)
+    if pmid := re.search(rf"\b{PMID_PREFIX}(\d{{1,9}})\b", ref, re.I):
+        return epmc.by_pmid(pmid[1])
     pid, doi = epmc.ref_of(ref)
     if pid:
         return pid
@@ -455,30 +462,50 @@ def papers():
                         'authors': i.meta.get('authors', []), 'langs': i.languages,
                         'updated': i.updated, 'notes': i.note_count, **summary_of(i.meta)} for i in repository().list()],
                       key=lambda item: -item['updated'])
-    """Every paper on disk, newest layer first."""
     out = []
     root = library_root() / "papers"
     for d in root.iterdir() if root.exists() else []:
-        mf = d / "meta.json"
-        if d.name.startswith(".") or not mf.exists():
+        if d.name.startswith("."):
             continue
-        meta = json.loads(read_text(mf))
-        en = read(d.name, "en")
-        base = text_lang(d.name, en)
-        langs_ = list(dict.fromkeys(([base] if en else []) + languages(d.name)))
-        titles = {}
-        for lang in languages(d.name):
-            t = (read(d.name, f"tr-{lang}") or {}).get("title")
-            if t:
-                titles[lang] = t
-        mtimes = [f.stat().st_mtime for f in (d / "layers").glob("*.json")] if (d / "layers").exists() else []
-        nf = d / "notes.json"
-        out.append({"id": d.name, "title": meta["title"], "titles": titles, "authors": meta.get("authors", []),
-                    "langs": langs_, "updated": max(mtimes) if mtimes else mf.stat().st_mtime,
-                    "notes": len(json.loads(read_text(nf)).get("notes", [])) if nf.exists() else 0,
-                    **({"zotero": True} if meta.get("zotero") else {}), **({"pending": True} if pending(d.name, meta, en) else {}),
-                    **shared_of(meta), **summary_of(meta)})
+        meta = file_revision(d / "meta.json")
+        if not meta:
+            continue
+        layers = tuple((f.stem, revision) for f in sorted((d / "layers").glob("*.json"))
+                       if (revision := file_revision(f)))
+        try:
+            out.append(_paper_row(d, meta, layers, file_revision(d / "notes.json"), file_revision(d / "history" / "source.md")))
+        except (FileNotFoundError, ValueError, KeyError):
+            continue  # a document being replaced or removed must not hide the whole library
     return sorted(out, key=lambda p: -p["updated"])
+
+
+def file_revision(path):
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return stat.st_ino, stat.st_mtime_ns, stat.st_size
+
+
+@functools.lru_cache(maxsize=1024)
+def _paper_row(directory, meta_revision, layers, notes_revision, history_revision):
+    pid = directory.name
+    meta = json.loads(read_text(directory / "meta.json"))
+    by_name = dict(layers)
+    en = read(pid, "en") if "en" in by_name else None
+    translations = [layer[3:] for layer in by_name if layer.startswith("tr-")]
+    base = text_lang(pid, en) if en else ""
+    available = list(dict.fromkeys(([base] if base else []) + translations))
+    titles = {}
+    for lang in translations:
+        title = (read(pid, f"tr-{lang}") or {}).get("title")
+        if title:
+            titles[lang] = title
+    notes_count = len(json.loads(read_text(directory / "notes.json")).get("notes", [])) if notes_revision else 0
+    return {"id": pid, "title": meta["title"], "titles": titles, "authors": meta.get("authors", []),
+            "langs": available, "updated": max((r[1] for _, r in layers), default=meta_revision[1]) / 1e9,
+            "notes": notes_count, **({"zotero": True} if meta.get("zotero") else {}),
+            **({"pending": True} if pending(pid, meta, en) else {}), **shared_of(meta), **summary_of(meta)}
 
 
 def shared_of(meta):

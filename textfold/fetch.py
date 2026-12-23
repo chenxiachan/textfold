@@ -15,17 +15,24 @@ from collections import Counter
 from html import unescape
 from pathlib import Path
 
-from . import __version__
+from . import __version__, identifiers
 
 UA = {"User-Agent": f"TextFold/{__version__} (research prototype; github.com/chenxiachan/textfold)"}
 
 
 def paper_id(ref):
     """'https://arxiv.org/abs/2512.23916v2' -> '2512.23916' (the reader always follows the latest version)."""
+    legacy = re.search(rf"(?<![\w-])({identifiers.LEGACY})(?:v\d+)?(?:\.pdf)?(?:$|[?#])", ref, re.I)
+    if legacy:
+        return "arxiv-" + legacy[1].lower().replace("/", "_")
     m = re.search(r"(\d{4}\.\d{4,5})(v\d+)?", ref)
     if not m:
         raise ValueError(f"not an arXiv id: {ref}")
     return m.group(1)
+
+
+def arxiv_ref(pid):
+    return pid[6:].replace("_", "/") if pid.startswith("arxiv-") else pid
 
 
 AGAIN = (1, 2, 5, 10)              # seconds before each new try: five in all, 18 s of waiting at most
@@ -121,6 +128,7 @@ def _ar5iv_canonical(html_text):
 
 
 def fetch(pid, root: Path, force=False, first="html"):
+    ref = arxiv_ref(pid)
     d = root / "papers" / pid
     d.mkdir(parents=True, exist_ok=True)
     src, meta_f = d / "source.html", d / "meta.json"
@@ -131,23 +139,24 @@ def fetch(pid, root: Path, force=False, first="html"):
         html_text = html.decode("utf-8", "replace")
         final = _ar5iv_canonical(html_text)
     else:
-        html, final = _fetch_html(pid, first)
+        html, final = _fetch_html(ref, first)
         html_text = html.decode("utf-8", "replace")
         tmp = src.with_name(f"source.html.{uuid.uuid4().hex[:8]}.part")   # (never half a page, if the disk fails)
         tmp.write_bytes(html)
         tmp.replace(src)
-    abs_html = get(f"https://arxiv.org/abs/{pid}")[0].decode("utf-8", "replace")
+    abs_html = get(f"https://arxiv.org/abs/{ref}")[0].decode("utf-8", "replace")
     metas = re.findall(r'<meta name="citation_(\w+)" content="([^"]*)"', abs_html)
     lic = re.search(r'href="(https?://(?:arxiv\.org/licenses|creativecommons\.org)[^"]+)"', abs_html)
     version = re.search(r"/html/\d{4}\.\d{4,5}(v\d+)", final) or re.search(r'src="\d{4}\.\d{4,5}(v\d+)/', html_text)
     meta = {
         "id": pid,
+        **({"label": "arXiv:" + ref} if ref != pid else {}),
         "version": version.group(1) if version else "",
         "title": unescape(next((v for k, v in metas if k == "title"), pid)),
         "authors": [unescape(v) for k, v in metas if k == "author"],
         "date": next((v for k, v in metas if k == "date"), ""),
-        "abs_url": f"https://arxiv.org/abs/{pid}",
-        "html_url": final or f"https://arxiv.org/html/{pid}{version.group(1) if version else ''}",
+        "abs_url": f"https://arxiv.org/abs/{ref}",
+        "html_url": final or f"https://arxiv.org/html/{ref}{version.group(1) if version else ''}",
         "license": lic.group(1) if lic else "",
     }
     meta_f.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -168,19 +177,26 @@ def image_names(srcs):
     return {s: f"{hashlib.sha256(s.encode()).hexdigest()[:8]}-{n}" if count[n.lower()] > 1 else n for s, n in of.items()}
 
 
-def fetch_images(srcs, base_url, out_dir: Path):
+def fetch_images(srcs, base_url, out_dir: Path, download=True):
     """Download figure images next to the built page, four at a time, each kept smaller (picture.py; one kept before
-    that, as it came, stays as it is); returns {original src: local path}."""
+    that, as it came, stays as it is); returns {original src: local path}. With download=False, reuse local files only."""
     from concurrent.futures import ThreadPoolExecutor
 
     from . import picture
 
-    out_dir.mkdir(parents=True, exist_ok=True)
     names = image_names(srcs)
+
+    def cached(s):
+        name = names[s]
+        return next((f for f in (out_dir / name, out_dir / (name + ".webp")) if f.is_file()), None)
+
+    if not download:
+        return {s: f"{out_dir.name}/{f.name}" for s in srcs if (f := cached(s))}
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     def one(s):
         name = names[s]
-        f = next((g for g in (out_dir / name, out_dir / (name + ".webp")) if g.exists()), None)
+        f = cached(s)
         if f is None:
             data, kept = picture.compact(get(urllib.parse.urljoin(base_url, s))[0], name)
             f = out_dir / kept

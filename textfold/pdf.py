@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 
 from . import store
-from .fetch import UA, urlread
+from .fetch import UA, arxiv_ref, urlread
 
 LIMIT = 100 * 2**20       # no paper's PDF is larger; anything that is, is not one
 _lock = threading.Lock()  # two requests for the same paper download it once
@@ -19,8 +19,8 @@ _lock = threading.Lock()  # two requests for the same paper download it once
 
 def candidates(pid, meta):
     """Where the PDF may be, in order."""
-    if re.fullmatch(r"\d{4}\.\d{4,5}", pid):
-        yield f"https://arxiv.org/pdf/{pid}{meta.get('version') or ''}"
+    if store.ARXIV_ID.fullmatch(pid):
+        yield f"https://arxiv.org/pdf/{arxiv_ref(pid)}{meta.get('version') or ''}"
     elif re.fullmatch(r"pmc\d+", pid):
         n = pid[3:]
         for v in (1, 2, 3):   # the open data's versions of an article
@@ -42,7 +42,7 @@ def has_source(pid):
     """Whether the paper is of a kind that can have one (the reader shows its button only then)."""
     if re.fullmatch(r"shared-[0-9a-f]{12}", pid):   # a text shared by a link: when its PDF came with it (received.py)
         return (store.pdir(pid) / "source.pdf").exists()
-    return bool(re.fullmatch(r"\d{4}\.\d{4,5}|pmc\d+|ppr\d+|(biorxiv|medrxiv)-[0-9.]+|pdf-[0-9a-f]{16}", pid))
+    return bool(store.ARXIV_ID.fullmatch(pid) or re.fullmatch(r"pmc\d+|ppr\d+|(biorxiv|medrxiv)-[0-9.]+|pdf-[0-9a-f]{16}", pid))
 
 
 def path(pid):
