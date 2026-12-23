@@ -2,18 +2,38 @@
 
 The same local server and reader in one window, with its own Python, so a reader needs nothing installed. Agents
 on the computer (Claude Code, Codex, Pi, WorkBuddy, Antigravity), the ChatGPT bridge and API providers work as they do in the browser.
-What you read is kept where `python3 -m textfold serve` keeps it, so the two share one library: on a Mac
-`~/Library/Application Support/TextFold/`, on Windows `%LOCALAPPDATA%\TextFold\`. Settings and keys are in
-`~/.textfold/`. `TEXTFOLD_DATA` points the app at another folder, as it does the server.
+The app and the CLI use the same library roots. The app connects to a compatible server already using that library.
+Otherwise it starts a private backend on an OS-assigned loopback port and shuts it down when the app quits.
+An active incompatible server is reported rather than sharing writes with it.
+
+| System | Default library |
+|---|---|
+| Linux | `$XDG_DATA_HOME/textfold`, or `~/.local/share/textfold` |
+| macOS | `~/Library/Application Support/TextFold` |
+| Windows | `%LOCALAPPDATA%\TextFold` |
+
+`TEXTFOLD_DATA` overrides the library root. Browser state sits under `.desktop`, settings and API keys stay in
+`~/.textfold`, and optional rendering-audit reports go under `render-audit`. The build ships no model credentials.
+Set up the official DeepSeek API in Settings or provide `DEEPSEEK_API_KEY` in the application environment.
 
 | System | File | Signed |
 |---|---|---|
+| Linux, x86-64 | `TextFold-<version>-linux-x86_64.AppImage` | unsigned |
 | macOS, Apple silicon | `TextFold-mac-arm64.dmg` | yes, and notarized |
 | macOS, Intel | `TextFold-mac-x64.dmg` | yes, and notarized |
 | Windows, 64-bit | `TextFold-win-x64-setup.exe` | not yet: SmartScreen asks once, More info › Run anyway |
 
-The installers' names carry no version, so `releases/latest/download/<name>` is always the newest (the download page
-links there); the `.zip` files the Macs update from do (`TextFold-<version>-mac-<arch>.zip`).
+## Linux
+
+Make the AppImage executable and launch it from a desktop session:
+
+```bash
+chmod +x TextFold-0.10.63-linux-x86_64.AppImage
+./TextFold-0.10.63-linux-x86_64.AppImage
+```
+
+If the system does not provide FUSE 2, launch with `--appimage-extract-and-run`. The base app includes
+its own Python and can read local documents offline. API providers and optional PDF OCR are separate integrations.
 
 ## Updates
 
@@ -32,13 +52,15 @@ to) or a section and a level, or at a note (a conversation at one of its turns, 
 one to a document not in the library says so, with its id, and opens the library (`links.js`; `npm test` runs its tests, and `tests/test_desktop_links.py`
 keeps its ids, levels and languages the server's). Only the installed app claims the scheme: declared for macOS in
 `package.json` (`build.protocols`), and claimed when it starts, which Windows needs, since its installer registers none.
-A copy run from the code never claims it; a link on its command line still opens (`npm start -- "textfold://open?paper=2512.23916"`).
+A development copy or portable Linux AppImage does not register the system handler automatically; a link on its command line still opens (`npm start -- "textfold://open?paper=2512.23916"`).
 
 ## Build
 
 ```bash
 cd desktop
-npm install
+npm ci
+npm run dist:linux    # x86-64 AppImage on x86-64 Linux
+npm run dist:linux:arm64 # arm64 AppImage on arm64 Linux
 npm run pack:mac      # unsigned, out/mac-<arch>/TextFold.app: to try it
 npm run dist:mac      # Apple silicon: signed and notarized .dmg and .zip (needs the signing environment below)
 npm run dist:mac:x64  # Intel, on an Intel Mac or on Apple silicon (its Python runs under Rosetta)
@@ -47,7 +69,10 @@ npm run dist:win      # Windows, on Windows: the setup .exe
 
 `npm run payload` (run by each) downloads a standalone CPython 3.12 for the system (python-build-standalone),
 installs `requirements.txt` into it and copies `textfold/` (the reader's pages inside it) beside it, in
-`desktop/payload/`. Build outside a synced folder (Dropbox, iCloud Drive), or have it skip `desktop/node_modules`,
+`desktop/payload/`. The downloaded runtime is checked against its upstream SHA-256 digest. Use
+`PBS_PREFIX` to reuse a trusted local CPython 3.12 installation from python-build-standalone, or set
+`PBS_URL` with `PBS_SHA256` to use a specific archive. The payload records its Python dependency versions in
+`python-packages.txt`. Build outside a synced folder (Dropbox, iCloud Drive), or have it skip `desktop/node_modules`,
 `desktop/payload` and `desktop/out` (several hundred MB).
 
 Before it ships, that Python runs TextFold's tests, reads a Markdown, an HTML and a CSV file without a model, and
