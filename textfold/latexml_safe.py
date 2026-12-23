@@ -77,8 +77,11 @@ def _clean_style(style):
 
 def make_safe(root):
     """Strip root (a BeautifulSoup tag) of what is listed in this module's docstring, in place."""
-    for el in list(root.find_all(True)):
-        if getattr(el, "decomposed", False):
+    for el in root.find_all(True):
+        # Decomposing a parent clears the dictionaries of descendants already in the result.
+        # getattr can turn an absent field into a BeautifulSoup search through every descendant.
+        attrs = vars(el).get("attrs")
+        if attrs is None:
             continue
         name = (el.name or "").lower()
         if name in REMOVE:
@@ -87,19 +90,18 @@ def make_safe(root):
         if name in SMIL and _flat(str(el.get("attributename", ""))).split(":")[-1] in ("href", "src"):
             el.decompose()
             continue
-        for key in list(el.attrs):
+        for key, value in list(attrs.items()):
             low = key.lower()
-            value = el.attrs[key]
             text = " ".join(value) if isinstance(value, list) else str(value)
             if low.startswith("on"):
-                del el.attrs[key]
+                del attrs[key]
             elif low == "style":
                 cleaned = _clean_style(text)
                 if cleaned is None:
-                    del el.attrs[key]
+                    del attrs[key]
                 elif cleaned != text:
-                    el.attrs[key] = cleaned
+                    attrs[key] = cleaned
             elif _SCRIPT_URL.match(_flat(text)):
-                del el.attrs[key]
+                del attrs[key]
             elif low in URL_ATTRS and _flat(text).startswith("data:") and not _SAFE_DATA.match(_flat(text)):
-                del el.attrs[key]
+                del attrs[key]
