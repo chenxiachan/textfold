@@ -31,6 +31,43 @@ class Library(unittest.TestCase):
             os.utime(d / name, (at, at))
         return {"id": pid, "title": pid}
 
+    def test_cached_reads_follow_writes_but_return_independent_data(self):
+        pid = "2512.24601"
+        folder = library.change({"op": "new", "name": "Physics", "papers": [pid]})["folders"][0]
+        folder["name"] = "Mutated outside"
+        names = library.name(pid, "First")
+        names.clear()
+        with mock.patch.object(store, "read_text", wraps=store.read_text) as read:
+            library.opened(pid)
+            library.load()["opened"].clear()
+            view = library.folders()
+            view["folders"][0]["name"] = "Another mutation"
+            view["of"].clear()
+            self.assertEqual(library.name_of(pid), "First")
+            self.assertIn(pid, library.load()["opened"])
+            self.assertEqual(library.folders(), {"folders": [{"id": folder["id"], "name": "Physics"}], "of": {pid: folder["id"]}})
+            read.assert_not_called()
+
+    def test_external_replace_delete_and_directory_change_refresh_snapshot(self):
+        pid = "2512.24601"
+        library.name(pid, "Alpha")
+        dest = library.path()
+        stamp = dest.stat()
+        updated = dest.with_suffix(".new")
+        updated.write_bytes(dest.read_bytes().replace(b"Alpha", b"Bravo"))
+        os.utime(updated, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        updated.replace(dest)
+        with mock.patch.object(store, "read_text", wraps=store.read_text) as read:
+            self.assertEqual(library.name_of(pid), "Bravo")
+            self.assertEqual(library.load()["names"][pid], "Bravo")
+            self.assertEqual(read.call_count, 1)
+        with mock.patch.object(store, "DATA", Path(self.tmp.name) / "other"):
+            self.assertIsNone(library.name_of(pid))
+            library.name(pid, "Other library")
+        self.assertEqual(library.name_of(pid), "Bravo")
+        dest.unlink()
+        self.assertIsNone(library.name_of(pid))
+
     def test_folders_made_named_and_filled(self):
         a = library.change({"op": "new", "name": "  Thesis   chapter 2 "})["folders"][0]
         self.assertEqual(a["name"], "Thesis chapter 2")

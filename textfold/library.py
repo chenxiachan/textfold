@@ -24,7 +24,9 @@ import time
 
 from . import store
 
-_lock = threading.Lock()
+_lock = threading.RLock()
+_snapshot_key = None
+_snapshot_data = None
 
 
 def path():
@@ -36,10 +38,8 @@ def _times(d, key):
     return {p: float(t) for p, t in v.items() if store.valid_id(p) and isinstance(t, (int, float))}
 
 
-def load():
-    try:
-        d = json.loads(store.read_text(path()))
-    except (OSError, ValueError):
+def _normalise(d):
+    if not isinstance(d, dict):
         d = {}
     folders = [{"id": f["id"], "name": f["name"], **({"parent": f["parent"]} if isinstance(f.get("parent"), str) else {})}
                for f in d.get("folders") or []
@@ -60,18 +60,62 @@ def load():
             "added": _times(d, "added"), "opened": _times(d, "opened")}
 
 
+def _revision(f):
+    st = f.stat()
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+def _snapshot():
+    """Borrow the current library data under _lock. Published snapshots are never mutated."""
+    global _snapshot_key, _snapshot_data
+    f = path()
+    try:
+        revision = _revision(f)
+        if (f, revision) == _snapshot_key:
+            return _snapshot_data
+        data = _normalise(json.loads(store.read_text(f)))
+    except (OSError, ValueError):
+        return _normalise({})
+    _snapshot_key, _snapshot_data = (f, revision), data
+    return data
+
+
+def _copy_snapshot(data):
+    return {**{k: data[k].copy() for k in ("of", "names", "added", "opened")},
+            "folders": [f.copy() for f in data["folders"]]}
+
+
+def load():
+    with _lock:
+        return _copy_snapshot(_snapshot())
+
+
 def _save(d):
+    global _snapshot_key, _snapshot_data
     f = path()
     f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_name(f.name + ".tmp")
-    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(f)
+    tmp = f.with_name(f".{f.name}.{secrets.token_hex(8)}.tmp")
+    try:
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        # Use the revision of our own write, even if a sync replaces the destination immediately afterward.
+        written = _revision(tmp)
+        tmp.replace(f)
+    finally:
+        tmp.unlink(missing_ok=True)
+    # Rename can change ctime. Bind the new key only if the path still points to the file we published.
+    try:
+        revision = _revision(f)
+    except FileNotFoundError:
+        return
+    if revision[:-1] == written[:-1]:
+        _snapshot_key, _snapshot_data = (f, revision), _copy_snapshot(d)
 
 
 def folders():
     """The folders, in the order they were made, and which folder each document is in (none: not listed)."""
-    d = load()
-    return {"folders": d["folders"], "of": d["of"]}
+    with _lock:
+        d = _snapshot()
+        return {"folders": [f.copy() for f in d["folders"]], "of": d["of"].copy()}
 
 
 def _name(s):
@@ -167,7 +211,8 @@ def name(pid, value):
 
 
 def name_of(pid):
-    return load()["names"].get(pid)
+    with _lock:
+        return _snapshot()["names"].get(pid)
 
 
 def _papers(pids):
@@ -188,10 +233,10 @@ def stamp(papers):
     """The documents of the list (store.papers), each with when it came in ("added") and when it was last opened
     ("opened", or None), and the name the reader gave it, if any; one listed for the first time is dated here and kept."""
     with _lock:
-        d = load()
+        d = _snapshot()
         new = {p["id"]: _came_in(p["id"]) for p in papers if p["id"] not in d["added"]}
         if new:
-            d["added"].update(new)
+            d = {**d, "added": {**d["added"], **new}}
             _save(d)
     return [{**p, "added": d["added"][p["id"]], "opened": d["opened"].get(p["id"]),
              **({"name": d["names"][p["id"]]} if p["id"] in d["names"] else {})} for p in papers]
@@ -202,9 +247,8 @@ def opened(pid):
     if not store.valid_id(pid):
         return
     with _lock:
-        d = load()
-        d["opened"][pid] = time.time()
-        _save(d)
+        d = _snapshot()
+        _save({**d, "opened": {**d["opened"], pid: time.time()}})
 
 
 def forget(pid):
