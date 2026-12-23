@@ -116,6 +116,8 @@ class PdfFirst(unittest.TestCase):
         """One generate job through the server's worker: the PDF's addresses asked, the papers generated, and the job."""
         jobs = server.Jobs.__new__(server.Jobs)
         jobs.items, jobs.stops, jobs.q = {}, {}, queue.Queue()
+        jobs.document_locks = [threading.Lock()]
+        jobs.watch_lock, jobs.batch_watch = threading.Lock(), {}
         job = {"id": "j-1", "kind": "generate", "pid": pid, "lang": "en", "force": False, "status": "queued", "log": []}
         jobs.items["j-1"], jobs.stops["j-1"] = job, threading.Event()
         asked, made = [], []
