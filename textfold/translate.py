@@ -12,6 +12,7 @@ translation stored with gaps still (gaps) has them asked for the next time its l
 kept.
 """
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from . import kinds, langs, llm
@@ -34,13 +35,13 @@ SCHEMA = {
 
 
 def marked(toks, atoms):
-    """A token run for translation: every atom as a marker ⟦a12 …⟧ that shows what it is."""
+    """A token run for translation with short, immutable atom markers."""
     s = ""
     for k, tk in enumerate(toks):
         if "a" in tk:
-            at = atoms[tk["a"]]
-            inner = f"${at.get('alt', '')}$" if at["kind"] == "math" else (at.get("text") or "").strip()
-            piece = f"⟦{tk['a']}{(' ' + inner) if inner else ''}⟧"
+            piece = f"⟦{tk['a']}⟧"  # the original math remains in atoms; never ask JSON to copy raw TeX
+        elif "x" in tk:
+            piece = f"${tk['x']}$"
         else:
             piece = tk["t"]
         s += piece + (" " if tk.get("s") and k + 1 < len(toks) else "")
@@ -57,13 +58,15 @@ def prompt_for(doc, chunk, lang):
         u, lad = U[uid], U[uid]["lad"]
         kind = KIND.get(u["role"], "paragraph") + (f" inside {u['env']['title']}" if u.get("env") else "")
         lines = [f"[U{n}] {kind}"] + [f"  {i}: {marked(u['toks'][s:e], A)}" for i, (s, e) in enumerate(u["sents"])]
-        reason = plain(lad["brief"][lad["tn"] + 1:-1], A) if len(lad["brief"]) > lad["tn"] + 1 else ""
-        lines += [f"  {E} takeaway: {plain(lad['brief'][:lad['tn']], A)}", f"  {E} reason: {reason}",
-                  f"  {E} topic: {plain(lad['topic'], A)}"]
+        reason = marked(lad["brief"][lad["tn"] + 1:-1], A) if len(lad["brief"]) > lad["tn"] + 1 else ""
+        lines += [f"  {E} takeaway: {marked(lad['brief'][:lad['tn']], A)}", f"  {E} reason: {reason}",
+                  f"  {E} topic: {marked(lad['topic'], A)}"]
         blocks.append("\n".join(lines))
     sec = chunk.get("lad")
     head = f"{chunk['num']} {chunk['title']}".strip()
     title_rule = f"\n- paper_title: the paper's title in {L}." if chunk["id"] == "abstract" else ""
+    used = sorted({tk['a'] for uid in chunk['units'] for tk in U[uid]['toks'] if 'a' in tk})
+    glossary = '\n'.join(f"⟦{aid}⟧ = {(A[aid].get('alt') or A[aid].get('text') or '')[:400]}" for aid in used)
     return kinds.adapt(f"""Translate one section of a research paper into {L} for a zoomable reader, and write its short zoom levels in {L}.
 
 Paper: {doc['meta']['title']}
@@ -78,9 +81,12 @@ Each unit (a paragraph, list item or caption) lists its numbered {E} sentences, 
 
 {chr(10).join(blocks)}
 
+Formula/reference glossary, for understanding only. In your JSON copy only the short ⟦aN⟧ markers, not this glossary:
+{glossary}
+
 Rules:
 - sentences: translate EVERY numbered sentence into fluent, precise academic {L}: exactly one {L} sentence per {E} sentence, same count and order, because the reader shows them sentence by sentence. Never merge, split or drop a sentence; a sentence fragment stays a fragment.
-- Markers ⟦…⟧ stand for formulas, citations and cross-references. Copy each marker exactly once and unchanged (including what is inside it) where it belongs in the {L} sentence. Do not write math of your own in the sentences.
+- Markers ⟦aN⟧ stand for formulas, citations and cross-references. Copy each occurrence unchanged into its corresponding translated sentence. Never expand a marker into LaTeX or copy the glossary into your JSON. Do not write math of your own in the sentences. Never write a marker the {E} sentence does not have: a number that is plain text there (a footnote's "27", a bracketed "[8,1]") stays that text.
 - Terminology: keep established acronyms and proper names as the field writes them in {L} (usually unchanged, e.g. SNN, MLP, CartPole); translate other technical terms with the standard {L} terms, the same way throughout.
 - takeaway: the {E} takeaway as natural {L} of at most {b['takeaway']} {unit}, conclusion first, not a word-by-word translation.
 - reason: the {E} reason as natural {L} of at most {b['reason']} {unit}; "" when the {E} reason is empty.
@@ -91,7 +97,7 @@ Rules:
 Return JSON {{"section": {{"title": "...", "takeaway": "...", "topic": "..."}}, "units": [{{"id": "U0", "sentences": ["...", ...], "takeaway": "...", "reason": "...", "topic": "..."}}, ...]}} with exactly one entry per unit, in order.""", doc["meta"])
 
 
-PART_CHARS = 6500
+PART_CHARS = 4000
 
 
 def size(doc, uid):
@@ -103,17 +109,13 @@ def size(doc, uid):
 
 
 def parts(doc, chunk):
-    """A section's units in as few runs as keep each near PART_CHARS of English to translate (size), the runs of about
-    equal length."""
+    """Cap both the expected reply size and the number of entries in each batch."""
     sizes = [size(doc, uid) for uid in chunk["units"]]
-    k = max(1, -(-sum(sizes) // PART_CHARS))
-    if k == 1:
-        return [list(chunk["units"])]
-    target, out, run, acc = sum(sizes) / k, [], [], 0
+    out, run, acc = [], [], 0
     for uid, n in zip(chunk["units"], sizes):
-        if run and len(out) < k - 1 and acc + n / 2 > target * (len(out) + 1):
+        if run and (len(run) >= 16 or acc + n > PART_CHARS):
             out.append(run)
-            run = []
+            run, acc = [], 0
         run.append(uid)
         acc += n
     return out + [run]
@@ -133,18 +135,29 @@ def assemble(u, o, atoms, lang, warn):
     if len(zs) != n:
         warn(f"{u['id']}: {len(zs)} translated sentences for {n}")
         zs = (zs + [""] * n)[:n] if len(zs) < n else zs[:n - 1] + [" ".join(zs[n - 1:])]
-    toks, sents = [], []
+    # Drop surplus references, including an atom that belongs to another unit.
+    # A missing source marker leaves a gap for the normal retry path.
+    left = Counter(t['a'] for t in u['toks'] if 'a' in t)
+    toks, sents, made_up = [], [], []
     for z in zs:
         start = len(toks)
-        toks += written(z, u, atoms, [])
+        for tk in written(z, u, atoms, []):
+            if 'a' in tk:
+                if left[tk['a']] <= 0:
+                    made_up.append(tk['a'])
+                    continue
+                left[tk['a']] -= 1
+            toks.append(tk)
         if toks and not langs.cjk(lang):  # sentences of a spaced language are separated by a space
             toks[-1]["s"] = 1
         sents.append([start, len(toks)])
+    if made_up:
+        warn(f"{u['id']}: dropped {len(made_up)} marker(s) the reply made up: {', '.join(sorted(set(made_up)))}")
     if toks:
         toks[-1].pop("s", None)
-    missing = {tk["a"] for tk in u["toks"] if "a" in tk} - {tk["a"] for tk in toks if "a" in tk}
-    if missing:
-        warn(f"{u['id']}: {len(missing)} formula/citation markers lost in translation")
+    if not markers_match(u['toks'], toks):
+        warn(f"{u['id']}: formula/citation markers changed; translation left for retry")
+        return None
     ev = [s for s in u["lad"]["ev"] if s < len(sents)] or [0]
     # (a line the model translated without a takeaway, a list of keywords: its first sentence stands in, as a paragraph
     # without a model's levels has its own)
@@ -174,7 +187,12 @@ def gaps(doc, lang):
     """The paragraphs of the sections that have no translation in lang: a part whose call failed (a timeout, a rate
     limit, a reply that was not JSON), a paragraph the model left out of its reply."""
     U = doc["units"]
-    return [uid for c in doc["chunks"] for uid in c["units"] if lang not in U[uid].get("tr", {}) and worded(U[uid])]
+    return [uid for c in doc["chunks"] for uid in c["units"] if worded(U[uid]) and
+            (lang not in U[uid].get("tr", {}) or not markers_match(U[uid]['toks'], U[uid]['tr'][lang].get('toks', [])))]
+
+
+def markers_match(source, translated):
+    return Counter(t['a'] for t in source if 'a' in t) == Counter(t['a'] for t in translated if 'a' in t)
 
 
 def _ask(doc, lang, tasks, cfg, cache_dir, jobs, log, tick, force, stop, again=False, sink=None):

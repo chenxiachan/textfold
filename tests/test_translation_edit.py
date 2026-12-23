@@ -82,6 +82,19 @@ class Corrections(unittest.TestCase):
     def first(self, doc):
         return next(uid for c in doc["chunks"] for uid in c["units"] if "zh" in doc["units"][uid].get("tr", {}))
 
+    def test_translation_keeps_only_source_markers_and_retries_a_missing_one(self):
+        doc = self.translated()
+        u = doc["units"][self.first(doc)]
+        output = translate.said(u["tr"]["zh"])
+        warnings = []
+        output["sentences"][0] += " ⟦a0⟧"
+        result = translate.assemble(u, output, doc["atoms"], "zh", warnings.append)
+        self.assertTrue(translate.markers_match(u["toks"], result["toks"]))
+        self.assertTrue(warnings)
+        output["sentences"][1] = "乙。"
+        self.assertIsNone(translate.assemble(u, output, doc["atoms"], "zh", warnings.append))
+        self.assertFalse(translate.markers_match([{"a": "a1"}] * 2, [{"a": "a1"}]))
+
     def test_a_translation_reads_back_as_the_same_tokens(self):
         for lang in ("zh", "de"):
             doc = self.translated(lang)
@@ -189,9 +202,9 @@ class Corrections(unittest.TestCase):
         doc = self.stored()
         u = doc["units"][uid]
         u["toks"] = u["toks"][:-3] + [{"t": "other"}, {"t": "."}]   # (its text edited)
-        u["tr"]["zh"] = translate.assemble(u, {"sentences": ["甲 ⟦a0⟧ ⟦a1⟧。", "乙 ⟦a2⟧。"], "takeaway": "要点", "reason": "", "topic": "要点"}, doc["atoms"], "zh", self.fail)
+        u["tr"]["zh"] = translate.assemble(u, {"sentences": ["甲 ⟦a0⟧ ⟦a1⟧。", "乙。"], "takeaway": "要点", "reason": "", "topic": "要点"}, doc["atoms"], "zh", self.fail)
         corrections.apply(self.pid, doc, "zh")
-        self.assertEqual(translate.said(u["tr"]["zh"])["sentences"], ["甲 ⟦a0⟧ ⟦a1⟧。", "乙 ⟦a2⟧。"])
+        self.assertEqual(translate.said(u["tr"]["zh"])["sentences"], ["甲 ⟦a0⟧ ⟦a1⟧。", "乙。"])
 
     def test_a_note_in_the_translation_stays_on_its_words(self):
         doc = self.translated()
