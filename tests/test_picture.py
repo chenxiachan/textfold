@@ -17,7 +17,7 @@ from unittest import mock
 
 from PIL import Image
 
-from textfold import editable, fetch, local, picture
+from textfold import build, editable, fetch, local, picture, store
 
 
 def photo(w, h, mode="RGB", fmt="PNG", **kw):
@@ -80,6 +80,21 @@ class Ways(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_app_renders_without_downloading_uncached_remote_figures(self):
+        paper = self.img.parent / "paper"
+        assets = paper / "img"
+        assets.mkdir(parents=True)
+        (assets / "local.png").write_bytes(photo(40, 30))
+        doc = {"meta": {"id": "2401.00001", "html_url": "https://example.org/paper/"},
+               "images": ["local.png", "diagram.png?x=1&y=2"],
+               "blocks": [{"k": "fig", "kind": "figure", "html": '<img src="local.png"><img src="diagram.png?x=1&amp;y=2">'}]}
+        with mock.patch.object(store, "pdir", return_value=paper), mock.patch.object(fetch, "get") as get:
+            build.inline_images(doc, app=True)
+            get.assert_not_called()
+        figures = doc["blocks"][0]["html"]
+        self.assertIn('src="/p/2401.00001/img/local.png"', figures)
+        self.assertIn('src="https://example.org/paper/diagram.png?x=1&amp;y=2" loading="lazy"', figures)
 
     def test_arxiv_figures(self):
         calls = []
