@@ -128,14 +128,6 @@ def unmark(text, atoms):
     return re.sub(r"⟦(a\d+)[^⟧]*⟧", put, text or "")
 
 
-_MARKER_RE = re.compile(r"⟦(a\d+)[^⟧]*⟧")
-_META_LABEL_RE = re.compile(
-    r"^\s*(?:[\w-]+\s+)?(?:takeaway|reason|topic|brief|summary|要点|核心|原因|理由|依据|主题|关键词)\s*[:：]\s*",
-    re.I,
-)
-_EXPLICIT_META_RE = re.compile(r"^\s*(?:[\w-]+\s+)?(?:takeaway|reason|topic)\s*[:：]", re.I)
-
-
 def _sentences_of(raw):
     """A reply's sentences as a list of stripped strings, also when a JSON-mode model gave a single string, a
     JSON-encoded array, or null/object entries (as llm.units_of does for units)."""
@@ -166,79 +158,9 @@ def _sentences_of(raw):
     return out
 
 
-def _cmp_key(text):
-    """Comparison key ignoring whitespace, punctuation, case, marker previews, and leading field labels."""
-    s = _META_LABEL_RE.sub("", text or "")
-    s = _MARKER_RE.sub(r" \1 ", s)
-    return re.sub(r"[\s\W_]+", "", s).casefold()
-
-
-def _meta_keys(u, o, atoms):
-    """Normalized keys for the unit's short-level fields (both the reply's and the source ladder's), which
-    JSON-mode models sometimes leak onto the end of `sentences`."""
-    take, reason, topic = clean(o.get("takeaway")), clean(o.get("reason")), clean(o.get("topic"))
-    cands = [take, reason, topic]
-    if take and reason:
-        cands.append(f"{take} {reason}")
-    lad = u.get("lad") or {}
-    brief, tn = lad.get("brief") or [], lad.get("tn") or 0
-    if brief:
-        src_take = plain(brief[:tn], atoms)
-        src_reason = plain(brief[tn + 1:-1], atoms) if len(brief) > tn + 1 else ""
-        cands += [src_take, src_reason]
-        if src_take and src_reason:
-            cands.append(f"{src_take} {src_reason}")
-    if lad.get("topic"):
-        cands.append(plain(lad["topic"], atoms))
-    return {k for k in (_cmp_key(c) for c in cands) if k}
-
-
-def _trim_extra(zs, u, o, atoms):
-    """Recover clean 1-to-1 sentences when a model emitted extra entries beyond len(u['sents']): drop blank padding,
-    whole-list repeats, and trailing summary fields (takeaway/reason/topic) or consecutive tail repeats, never
-    dropping an entry that holds a source atom missing from the rest."""
-    n = len(u["sents"])
-    if len(zs) <= n:
-        return zs
-    zs = list(zs)
-    if any(not z for z in zs):
-        kept, drop = [], len(zs) - n
-        for z in zs:
-            if not z and drop > 0:
-                drop -= 1
-                continue
-            kept.append(z)
-        zs = kept
-    if len(zs) <= n:
-        return zs
-    src_atoms = {tk["a"] for tk in u["toks"] if "a" in tk}
-
-    def atoms_in(lines):
-        return {m.group(1) for line in lines for m in _MARKER_RE.finditer(line)} & src_atoms
-
-    if n > 0 and len(zs) == 2 * n:
-        if [_cmp_key(z) for z in zs[:n]] == [_cmp_key(z) for z in zs[n:]] and atoms_in(zs[n:]) <= atoms_in(zs[:n]):
-            return zs[:n]
-    meta = _meta_keys(u, o, atoms)
-    while len(zs) > n:
-        tail = zs[-1]
-        key = _cmp_key(tail)
-        is_meta = (bool(key) and key in meta) or bool(_EXPLICIT_META_RE.match(tail))
-        is_repeat = bool(key) and len(zs) >= 2 and key == _cmp_key(zs[-2])
-        if (is_meta or is_repeat) and atoms_in([tail]) <= atoms_in(zs[:-1]):
-            zs.pop()
-        else:
-            break
-    return zs
-
-
 def assemble(u, o, atoms, lang, warn):
     zs = _sentences_of(o.get("sentences"))
     n = len(u["sents"])
-    raw_len = len(zs)
-    zs = _trim_extra(zs, u, o, atoms)
-    if len(zs) != raw_len:
-        warn(f"{u['id']}: dropped {raw_len - len(zs)} extra summary/duplicate entries from sentences")
     if len(zs) != n:
         warn(f"{u['id']}: {len(zs)} translated sentences for {n}")
         sep = "" if langs.cjk(lang) else " "
