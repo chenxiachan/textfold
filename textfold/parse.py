@@ -347,11 +347,199 @@ def lst(el, doc, depth=0):
                 block(ch, doc)
 
 
+_SKIP_BLOCKS = {"ltx_float_noticebox", "ltx_pagination", "ltx_rdf", "ltx_nodisplay"}
+_SKIP_LIST = tuple(_SKIP_BLOCKS)
+_FIG_CLASSES = {"ltx_figure", "ltx_table"}
+_WRAPPER_CLASSES = {"ltx_minipage", "ltx_parbox", "ltx_inline-logical-block", "ltx_logical-block", "ltx_centering"}
+_NON_BODY_TAGS = {"section", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "dl", "blockquote"}
+_MEDIA_TAGS = ("img", "svg", "canvas", "video")
+_BODY_TAGS = (*_MEDIA_TAGS, "table", "math", "object", "iframe", "pre")
+
+
+def _caption_of(el):
+    return el.find(lambda t: t.name == "figcaption" or "ltx_caption" in (t.get("class") or []), recursive=False)
+
+
+def _is_figure(el):
+    if not isinstance(el, Tag):
+        return False
+    cls = el.get("class") or []
+    if _SKIP_BLOCKS.intersection(cls):
+        return False
+    return el.name == "figure" or bool(_FIG_CLASSES.intersection(cls)) or ("ltx_float" in cls and _caption_of(el) is not None)
+
+
+def _has_real_visual(el):
+    return el.name in _MEDIA_TAGS or any(not t.find_parent(class_=_SKIP_LIST) for t in el.find_all(_MEDIA_TAGS))
+
+
+def _has_real_figure(el):
+    return any(not t.find_parent(class_=_SKIP_LIST) for t in el.find_all(_is_figure))
+
+
+def _unwrap_content_notes(art):
+    """LaTeXML wraps title-page teasers (IEEEtran \\twocolumn[\\maketitle ...], \\IEEEaftertitletext) in
+    <span class="ltx_note ltx_role_aftertitle"> and occasionally puts figures/tables in block-level ltx_note
+    containers. Unwrap those before the block walk while leaving author footnotes and inline notes untouched."""
+    for note in list(art.find_all(class_="ltx_note")):
+        if (note.parent is None or note.find_parent(["p", "figure", "table"])
+                or note.find_parent(class_=("ltx_authors", "ltx_title_document", "ltx_caption", "ltx_title", *_SKIP_LIST))):
+            continue
+        cls = note.get("class") or []
+        content = note.find(class_="ltx_note_content") or note
+        if not (_has_real_figure(content)
+                or ("ltx_role_aftertitle" in cls and (_has_real_visual(content) or content.find(class_="ltx_abstract")))):
+            continue
+        for chrome in list(content.find_all(class_=("ltx_note_mark", "ltx_note_type"), recursive=False)):
+            chrome.decompose()
+        for child in list(content.contents):
+            if isinstance(child, NavigableString) and not isinstance(child, Comment) and not child.strip():
+                continue
+            note.insert_before(child.extract())
+        note.decompose()
+
+
+def _has_fig_body(fig, cap):
+    for ch in fig.contents:
+        if ch is cap or isinstance(ch, Comment):
+            continue
+        if isinstance(ch, NavigableString):
+            if ch.strip():
+                return True
+        elif isinstance(ch, Tag) and not _SKIP_BLOCKS.intersection(ch.get("class") or []):
+            if ch.name in _BODY_TAGS or ch.get_text("", strip=True) or ch.find(_BODY_TAGS):
+                return True
+    return False
+
+
+def _plain_body_candidate(el):
+    if not isinstance(el, Tag) or _is_figure(el):
+        return False
+    cls = el.get("class") or []
+    if _SKIP_BLOCKS.intersection(cls) or el.name in _NON_BODY_TAGS:
+        return False
+    if any(c in SECTION_LEVEL or c in ("ltx_abstract", "ltx_bibliography", "ltx_note")
+           or c.startswith(("ltx_theorem", "ltx_title", "ltx_equation")) for c in cls):
+        return False
+    return el.find(_is_figure) is None
+
+
+def _only_text_in(el, allowed):
+    return not any(
+        not isinstance(s, Comment) and s.strip()
+        and not s.find_parent(allowed) and not s.find_parent(class_=_SKIP_LIST)
+        for s in el.find_all(string=True)
+    )
+
+
+def _is_visual_only(el):
+    return _plain_body_candidate(el) and _has_real_visual(el) and _only_text_in(el, ("svg", "math", *ANNOTATIONS))
+
+
+def _is_table_only(el):
+    if not _plain_body_candidate(el):
+        return False
+    if el.name == "table":
+        return True
+    has_tab = any(not any(c.startswith("ltx_equation") for c in (t.get("class") or []))
+                  and not t.find_parent(class_=_SKIP_LIST) for t in el.find_all("table"))
+    return has_tab and _only_text_in(el, ("table", *ANNOTATIONS))
+
+
+def _adjacent_matches(anchor, matcher, forward=False):
+    out, step = [], ("next_sibling" if forward else "previous_sibling")
+    sib = getattr(anchor, step)
+    while sib is not None:
+        if (isinstance(sib, Comment) or (isinstance(sib, NavigableString) and not sib.strip())
+                or (isinstance(sib, Tag) and _SKIP_BLOCKS.intersection(sib.get("class") or []))):
+            sib = getattr(sib, step)
+            continue
+        if not matcher(sib):
+            break
+        out.append(sib)
+        sib = getattr(sib, step)
+    return out if forward else list(reversed(out))
+
+
+def _sole_wrapper(el):
+    """If el is the sole non-whitespace child of a transparent LaTeXML layout wrapper, return that wrapper."""
+    p = el.parent
+    if not isinstance(p, Tag) or p.name not in ("div", "span"):
+        return None
+    cls = p.get("class") or []
+    if not ("ltx_para" in cls or _WRAPPER_CLASSES.intersection(cls)):
+        return None
+    others = [c for c in p.contents if c is not el and not isinstance(c, Comment)
+              and not (isinstance(c, NavigableString) and not c.strip())
+              and not (isinstance(c, Tag) and _SKIP_BLOCKS.intersection(c.get("class") or []))]
+    return None if others else p
+
+
+def _reunite_split_figures(art):
+    """LaTeXML often emits \\captionof{figure} / \\captionof{table} and title-page teasers as a caption-only
+    ltx_figure / ltx_table beside a sibling wrapper holding the picture or tabular. Reunite adjacent body siblings
+    with their caption-only figure/table."""
+    for fig in list(art.find_all(_is_figure)):
+        if fig.parent is None or fig.find_parent(_is_figure) is not None:
+            continue
+        cap = _caption_of(fig)
+        if cap is None or _has_fig_body(fig, cap):
+            continue
+        is_table = "ltx_table" in (fig.get("class") or [])
+        matcher = _is_table_only if is_table else _is_visual_only
+        anchor, found, forward_found = fig, [], False
+        while anchor is not None and not found:
+            for fwd in ((True, False) if is_table else (False, True)):
+                found = _adjacent_matches(anchor, matcher, forward=fwd)
+                if found:
+                    forward_found = fwd
+                    break
+            if not found:
+                anchor = _sole_wrapper(anchor)
+        for sib in found:
+            fig.append(sib.extract()) if forward_found else cap.insert_before(sib.extract())
+
+
+def _has_block_child(el):
+    for ch in el.find_all(recursive=False):
+        cls = ch.get("class") or []
+        if "ltx_note" in cls or ch.name == "blockquote":
+            continue
+        if ch.name == "table" and not any(c.startswith("ltx_equation") for c in cls):
+            continue
+        if (_is_figure(ch) or "ltx_para" in cls or "ltx_abstract" in cls
+                or (ch.name == "p" and "ltx_p" in cls)
+                or (ch.name == "section" and (any(c in SECTION_LEVEL for c in cls) or "ltx_bibliography" in cls))
+                or ch.name in ("ul", "ol", "dl")
+                or (ch.name == "table" and any(c.startswith("ltx_equation") for c in cls))
+                or any(c.startswith("ltx_theorem") for c in cls) or "ltx_proof" in cls):
+            return True
+        if ch.name in ("div", "span") and _has_block_child(ch):
+            return True
+    return False
+
+
+def _walkable_wrapper(ch):
+    if ch.name not in ("div", "span") or "ltx_note" in (ch.get("class") or []):
+        return False
+    if any(isinstance(c, NavigableString) and not isinstance(c, Comment) and c.strip() for c in ch.children):
+        return False
+    return _has_block_child(ch)
+
+
+def _abstract(ch, doc):
+    doc.open_chunk("abstract", "", "Abstract", "Abstract", 2)
+    for p in ch.find_all("p", class_="ltx_p"):
+        for uid in add_units(doc, p, "abstract"):
+            doc.add({"k": "u", "u": uid})
+    doc.chunk = None
+
+
 def figure(el, doc):
     kind = "table" if "ltx_table" in el.get("class", []) else "figure"
     fid = el.get("id") or f"fig{len(doc.blocks)}"
     doc.target(el, "fig", fid)
-    cap = el.find("figcaption", recursive=False)
+    cap = _caption_of(el)
     cap_uid = None
     label = ""
     if cap:
@@ -364,14 +552,13 @@ def figure(el, doc):
     doc.add({"k": "fig", "id": fid, "kind": kind, "label": label, "html": el.decode_contents(), "cap": cap_uid})
 
 
-_SKIP_BLOCKS = {"ltx_float_noticebox", "ltx_pagination", "ltx_rdf", "ltx_nodisplay"}
-
-
 def block(ch, doc):
     cls = ch.get("class", [])
     if _SKIP_BLOCKS.intersection(cls) or ("ltx_note" in cls and doc.chunk is None):
         return
-    if ch.name == "section" and "ltx_bibliography" in cls:
+    if "ltx_abstract" in cls:
+        _abstract(ch, doc)
+    elif ch.name == "section" and "ltx_bibliography" in cls:
         h = ch.find(re.compile(r"^h[1-6]$"), recursive=False)
         if h:
             h.extract()
@@ -385,7 +572,7 @@ def block(ch, doc):
         return
     elif "ltx_para" in cls:
         walk(ch, doc)
-    elif ch.name == "figure":
+    elif _is_figure(ch):
         figure(ch, doc)
     elif ch.name == "table" and any(c.startswith("ltx_equation") for c in cls):
         eid = ch.get("id") or f"eq{len(doc.blocks)}"
@@ -401,6 +588,8 @@ def block(ch, doc):
         box(ch, doc)
     elif ch.name in ("ul", "ol", "dl"):
         lst(ch, doc)
+    elif _walkable_wrapper(ch):
+        walk(ch, doc)
     else:
         doc.add({"k": "raw", "html": str(ch)})
 
@@ -450,6 +639,8 @@ def parse(html, meta, made=None):
             obj.name = "img"
             obj["src"] = obj.attrs.pop("data")
             obj.attrs.pop("type", None)
+    _unwrap_content_notes(art)
+    _reunite_split_figures(art)
     # a drawing LaTeXML gives no viewBox, only its size (in px): given one of that size it draws as before, and can be
     # scaled down to a narrower column (reader.css) instead of being cut at the column's edge
     num = re.compile(r"\d+(?:\.\d+)?")
@@ -479,11 +670,7 @@ def parse(html, meta, made=None):
         if "ltx_title_document" in cls or "ltx_authors" in cls:
             continue
         if "ltx_abstract" in cls:
-            doc.open_chunk("abstract", "", "Abstract", "Abstract", 2)
-            for p in ch.find_all("p", class_="ltx_p"):
-                for uid in add_units(doc, p, "abstract"):
-                    doc.add({"k": "u", "u": uid})
-            doc.chunk = None
+            _abstract(ch, doc)
             continue
         block(ch, doc)
     _check(doc)
