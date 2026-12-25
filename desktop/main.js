@@ -7,33 +7,25 @@
 // Run from the repository without a payload (`npm start`), it uses the python3 on the PATH (python on Windows) and the
 // repository itself. textfold:// links open a document of the library in the window (links.js).
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, session, shell } = require('electron');
-const { execFile, spawn } = require('child_process');
 const fs = require('fs');
-const net = require('net');
 const os = require('os');
 const path = require('path');
-const { Transform } = require('stream');
-const { StringDecoder } = require('string_decoder');
 const links = require('./links');
+const { Backend, libraryDirectory, runtimePaths } = require('./backend');
 
 const WIN = process.platform === 'win32';
 const PAYLOAD = app.isPackaged ? path.join(process.resourcesPath, 'payload') : path.join(__dirname, 'payload');
 const BUNDLED = WIN ? path.join(PAYLOAD, 'python', 'python.exe') : path.join(PAYLOAD, 'python', 'bin', 'python3');
-const PACKED = fs.existsSync(BUNDLED);
-const PYTHON = PACKED ? BUNDLED : WIN ? 'python' : 'python3';
-const CODE = PACKED ? path.join(PAYLOAD, 'app') : path.join(__dirname, '..');
-
-let server = null;
+let backend = null;
+let quitReady = false;
 let win = null;
 let base = null;      // the server's address, once it answers
 let waiting = null;   // a link that came before that: the last one, opened then
 
-// the data folder (papers/, out/, server.log), the one `python3 -m textfold serve` keeps too (store.app_data()): on a Mac
-// ~/Library/Application Support/TextFold, Electron's own; on Windows %LOCALAPPDATA%\TextFold, where Electron's is Roaming
-// (TEXTFOLD_DATA, as for the server: another folder, for a test run)
+// Application preferences and Chromium cache are independent from the server's library.
 app.setName('TextFold');
-if (process.env.TEXTFOLD_DATA) app.setPath('userData', path.resolve(process.env.TEXTFOLD_DATA));
-else if (WIN) app.setPath('userData', path.join(process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local'), 'TextFold'));
+const library = libraryDirectory(process.env, process.platform, app.getPath('home'));
+app.setPath('userData', path.join(library, '.desktop'));
 // The window's HTTP cache, at most 32 MB (and no large file in it): what it loads comes from the server on this computer,
 // read from the same disk, and under Chromium's own limit, a share of the free space, it kept a second copy of each PDF
 // and picture opened, 200 MB and more. A page still reuses what it loaded (Blink's memory cache).
@@ -49,7 +41,7 @@ app.on('second-instance', (_e, argv) => {
 // app is the scheme's handler: declared for macOS in package.json (build.protocols), and claimed here, which Windows
 // needs, since its installer registers no scheme. A copy run from the code never claims it, so no build of the
 // repository takes the installed app's links.
-if (app.isPackaged) app.setAsDefaultProtocolClient('textfold');
+if (app.isPackaged && !process.env.APPIMAGE && !process.env.TEXTFOLD_NO_MODELS) app.setAsDefaultProtocolClient('textfold');
 // macOS hands a link to the app, before it is ready when the link starts it; Windows and Linux start the app with the
 // link on its command line, and a second instance hands its own to this one (second-instance, above)
 app.on('open-url', (e, url) => { e.preventDefault(); follow(url); });
@@ -101,122 +93,51 @@ async function go() {
   }
 }
 
-// a free port from a quiet base, so a server run by hand on 3017 is never in the way
-function freePort(start = 31917) {
-  return new Promise((resolve) => {
-    const probe = net.createServer();
-    probe.once('error', () => resolve(freePort(start + 1)));
-    probe.once('listening', () => probe.close(() => resolve(start)));
-    probe.listen(start, '127.0.0.1');
-  });
-}
-
-// The library moved in Settings is copied when the server starts, before it answers (textfold/storage_settings.py): the
-// server says so, the window too, and the wait lasts as long as the copy (a large library on a slow disk takes minutes)
-let copying = false;
 const COPYING = { en: 'Copying your library to its new folder. This happens once.', zh: '正在把文献库复制到新文件夹，只有这一次。',
   'zh-Hant': '正在把文獻庫複製到新資料夾，只有這一次。', ja: 'ライブラリを新しいフォルダにコピーしています。これは一度だけです。',
   ko: '라이브러리를 새 폴더로 복사하고 있습니다. 한 번만 합니다.', es: 'Copiando tu biblioteca a su nueva carpeta. Solo esta vez.',
   fr: 'Copie de votre bibliothèque dans son nouveau dossier. Cela n’arrive qu’une fois.', de: 'Deine Bibliothek wird in ihren neuen Ordner kopiert. Das geschieht nur einmal.',
   pt: 'Copiando sua biblioteca para a nova pasta. Isso acontece só uma vez.', it: 'Copia della tua libreria nella nuova cartella. Succede una volta sola.',
   ru: 'Ваша библиотека копируется в новую папку. Это происходит один раз.', hi: 'आपकी लाइब्रेरी नए फ़ोल्डर में कॉपी हो रही है। ऐसा केवल एक बार होता है।' };
-function heard(chunk) {
-  if (copying || !/copying the library/.test(String(chunk))) return;
-  copying = true;
-  if (win && !win.isDestroyed()) win.webContents.executeJavaScript(`document.querySelector('.note').textContent = ${JSON.stringify(inLocale(COPYING))}`).catch(() => {});
+function startupPage(message) {
+  if (!win || win.isDestroyed()) return;
+  const text = `TextFold could not start its server.\n\n${message}\n\nLog: ${path.join(library, 'server.log')}`;
+  const safe = text.replace(/[&<>]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[char]));
+  win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<pre style="font:14px system-ui;padding:24px;white-space:pre-wrap">${safe}</pre>`)}`);
 }
 
-async function waitReady(port, tries = 160) {
-  for (let i = 0; i < tries || (copying && server); i++) {
-    try {
-      const r = await fetch(`http://127.0.0.1:${port}/api/models`);
-      if (r.ok) return true;
-    } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  return false;
+function registerHost() {
+  if (process.env.TEXTFOLD_NO_MODELS || (!app.isPackaged && !process.env.TEXTFOLD_REGISTER_HOST) ||
+      process.env.APPIMAGE || process.execPath.includes('/AppTranslocation/')) return;
+  const host = backend.launch(['capture', 'install', '--app']);
+  host.stdout.resume();
+  host.stderr.resume();
+  host.on('error', () => {});
 }
 
-// the log's lines, each with when it was written (the computer's time, to the second): a report then says when
-// what it shows happened, and which start of the app it was
-const stamp = () => {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-};
-function stamped() {
-  const text = new StringDecoder('utf8');   // (a character split between two chunks is kept whole)
-  let rest = '';
-  const lines = (s) => s.map((l) => `${stamp()} ${l}\n`).join('');
-  return new Transform({
-    transform(chunk, _enc, done) {
-      const all = (rest + text.write(chunk)).split('\n');
-      rest = all.pop();
-      done(null, lines(all));
-    },
-    flush(done) {
-      const last = rest + text.end();
-      done(null, last ? lines([last]) : '');
-    },
+function sameOrigin(url) {
+  try { return new URL(url).origin === base; }
+  catch { return false; }
+}
+
+function external(url) {
+  if (/^https?:/.test(url)) shell.openExternal(url).catch(() => {});
+}
+
+function bindNavigation(contents) {
+  contents.setWindowOpenHandler(({ url }) => {
+    if (sameOrigin(url)) return { action: 'allow', overrideBrowserWindowOptions: {
+      autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    } };
+    external(url);
+    return { action: 'deny' };
   });
-}
-
-// The server stopped before the installer runs, on Windows with every process it started: the installer replaces
-// the bundled Python, and a file a process still has open cannot be replaced. Resolved once it has exited (or after
-// ten seconds, so that an update is never held up by it).
-function stopServer() {
-  const p = server;
-  if (!p || p.exitCode !== null || p.signalCode !== null) return Promise.resolve();   // (gone already)
-  return new Promise((resolve) => {
-    const done = setTimeout(resolve, 10000);
-    p.once('exit', () => { clearTimeout(done); resolve(); });
-    if (WIN) execFile('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true }, (err) => { if (err) p.kill(); });
-    else p.kill();
+  contents.on('did-create-window', (child) => bindNavigation(child.webContents));
+  contents.on('will-navigate', (event, url) => {
+    if (sameOrigin(url)) return;
+    event.preventDefault();
+    external(url);
   });
-}
-
-function startServer(port) {
-  // A GUI app starts with a bare PATH: the usual install places are added so that the server finds node and npx
-  // (the ChatGPT bridge) at once; on a Mac it also asks the login shell for the agents' places (textfold/agents.py).
-  const home = app.getPath('home');
-  const extra = WIN
-    ? [path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm'), path.join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs'), path.join(home, '.local', 'bin')]
-    : ['/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local', 'bin')];
-  const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';   // Windows spells it Path
-  const env = {
-    ...process.env,
-    [key]: [...extra, process.env[key] || (WIN ? '' : '/usr/bin:/bin')].filter(Boolean).join(path.delimiter),
-    TEXTFOLD_DATA: app.getPath('userData'),
-    TEXTFOLD_RUNTIME_ID: 'desktop',
-    PYTHONNOUSERSITE: '1',
-    PYTHONDONTWRITEBYTECODE: '1',
-    // the locale's codepage (cp936 on a Chinese Windows) is otherwise the default for open() and the pipes, and the
-    // packages the app ships read files of their own: UTF-8 mode makes the whole process, and the children it starts,
-    // read and write UTF-8
-    PYTHONUTF8: '1',
-  };
-  const log = fs.createWriteStream(path.join(app.getPath('userData'), 'server.log'), { flags: 'a' });
-  log.write(`${stamp()} TextFold ${app.getVersion()} starts (${process.platform} ${process.arch})\n`);
-  // (windowsHide: no console window beside the app's own)
-  server = spawn(PYTHON, ['-s', '-u', '-m', 'textfold', 'serve', '--port', String(port)], { cwd: CODE, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-  server.stdout.pipe(stamped()).pipe(log, { end: false });
-  server.stderr.pipe(stamped()).pipe(log, { end: false });
-  server.stdout.on('data', heard);
-  server.on('exit', (code) => { server = null; if (code && win && !win.isDestroyed()) win.webContents.send?.('server-exit', code); });
-  registerHost(env, log);
-}
-
-// The browser's button (extension/) reaches TextFold through its native messaging host, which each start registers
-// for this user, with this app's Python, code and library, so that the browser starts this copy of TextFold, wherever
-// the app was moved and whichever version it is now (textfold/capture.py: install --app). A copy run from the code
-// registers only when asked to (TEXTFOLD_REGISTER_HOST), so that no build of the repository takes the installed app's.
-function registerHost(env, log) {
-  if (!app.isPackaged && !process.env.TEXTFOLD_REGISTER_HOST) return;
-  if (process.execPath.includes('/AppTranslocation/')) return;   // (a Mac's copy of an app not yet moved out of Downloads: gone when it quits)
-  const p = spawn(PYTHON, ['-s', '-m', 'textfold', 'capture', 'install', '--app'], { cwd: CODE, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-  p.stdout.pipe(stamped()).pipe(log, { end: false });
-  p.stderr.pipe(stamped()).pipe(log, { end: false });
-  p.on('error', () => {});   // (said in the log; the app itself goes on)
 }
 
 async function open() {
@@ -229,25 +150,22 @@ async function open() {
   win.loadFile(path.join(__dirname, 'splash.html'));
   // full screen, from View › Toggle Full Screen or the reader's Aa: the page told when it changes (its button's name)
   for (const ev of ['enter-full-screen', 'leave-full-screen']) win.on(ev, () => win.webContents.send('fullscreen', win.isFullScreen()));
-  const local = (url) => /^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(url);
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
-  win.webContents.on('will-navigate', (e, url) => {
-    if (local(url) || url.startsWith('file:')) return;
-    e.preventDefault();
-    if (/^https?:/.test(url)) shell.openExternal(url);
-  });
-
-  const port = await freePort();
-  startServer(port);
-  if (!(await waitReady(port))) {
-    const where = path.join(app.getPath('userData'), 'server.log');
-    win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<pre style="font:14px -apple-system,'Segoe UI',sans-serif;padding:24px;white-space:pre-wrap">TextFold could not start its server.\n\nThe log is in ${where}</pre>`)}`);
+  bindNavigation(win.webContents);
+  try {
+    const runtime = runtimePaths(PAYLOAD, path.join(__dirname, '..'), process.platform, fs.existsSync(BUNDLED), app.isPackaged);
+    backend = new Backend({
+      runtime, data: library, home: app.getPath('home'), version: app.getVersion(),
+      onCopy: () => win.webContents.executeJavaScript(`document.querySelector('.note').textContent = ${JSON.stringify(inLocale(COPYING))}`).catch(() => {}),
+      onExit: (error) => { base = null; startupPage(error.message); },
+    });
+    const result = await backend.start();
+    if (win.isDestroyed() || quitReady) return;
+    base = result.address;
+    if (result.owned) registerHost();
+  } catch (error) {
+    startupPage(error.message);
     return;
   }
-  base = `http://127.0.0.1:${port}`;
   if (waiting) go();
   else win.loadURL(`${base}/`);
 }
@@ -379,7 +297,7 @@ function setupUpdates() {
   });
   ipcMain.handle('update:install', async () => {
     if (!update || update.kind !== 'ready') return;
-    await stopServer();   // (Windows: the installer replaces the bundled Python, which must not be running)
+    await backend?.stop();   // (Windows: the installer replaces the bundled Python, which must not be running)
     updater.quitAndInstall(true, true);   // on Windows silently, and the new version opens
   });
 }
@@ -410,5 +328,9 @@ function menu(byHand) {
 
 app.whenReady().then(() => { setupUpdates(); open(); });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { if (server) server.kill(); });
+app.on('before-quit', (event) => {
+  if (quitReady || !backend) return;
+  event.preventDefault();
+  backend.stop().finally(() => { quitReady = true; app.quit(); });
+});
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) open(); });

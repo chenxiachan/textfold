@@ -9,12 +9,14 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test links.test.js",
+    "test": "node --test links.test.js backend.test.js",
     "payload": "node scripts/prepare-payload.mjs",
     "dist:mac": "node scripts/prepare-payload.mjs darwin arm64 && electron-builder --mac dmg zip --arm64 --publish never",
     "dist:mac:x64": "node scripts/prepare-payload.mjs darwin x64 && electron-builder --mac dmg zip --x64 --publish never",
     "dist:win": "node scripts/prepare-payload.mjs win32 x64 && electron-builder --win nsis --x64 --publish never",
-    "pack:mac": "npm run payload && electron-builder --mac dir --publish never -c.mac.identity=null -c.mac.notarize=false"
+    "pack:mac": "npm run payload && electron-builder --mac dir --publish never -c.mac.identity=null -c.mac.notarize=false",
+    "dist:linux": "node scripts/prepare-payload.mjs linux x64 && electron-builder --linux AppImage --x64 --publish never",
+    "dist:linux:arm64": "node scripts/prepare-payload.mjs linux arm64 && electron-builder --linux AppImage --arm64 --publish never"
   },
   "devDependencies": {
     "electron": "^43.3.0",
@@ -32,7 +34,8 @@
       "links.js",
       "preload.js",
       "splash.html",
-      "package.json"
+      "package.json",
+      "backend.js"
     ],
     "extraResources": [
       {
@@ -90,9 +93,19 @@
     },
     "dmg": {
       "artifactName": "${productName}-mac-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Education",
+      "maintainer": "TextFold contributors",
+      "artifactName": "TextFold-${version}-linux-${arch}.${ext}",
+      "syncDesktopName": true
     }
   },
   "dependencies": {
     "electron-updater": "^6.8.9"
-  }
+  },
+  "desktopName": "textfold.desktop"
 }

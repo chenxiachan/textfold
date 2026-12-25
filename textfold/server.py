@@ -824,6 +824,8 @@ def make_handler(jobs):
                     f = news_file(unquote(u.path[len("/static/news/"):]))
                     if f:
                         return self.send(200, f.read_bytes(), IMAGE_TYPES[f.suffix], cache="max-age=86400")
+                if u.path == "/api/health":
+                    return self.json({"protocol": 1, "version": __version__, "pid": os.getpid()})
                 if u.path == "/api/papers":
                     return self.json(listed())
                 if u.path == "/api/folders":
