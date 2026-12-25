@@ -13,6 +13,7 @@ kept.
 """
 import json
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from . import kinds, langs, llm
@@ -165,13 +166,24 @@ def assemble(u, o, atoms, lang, warn):
         warn(f"{u['id']}: {len(zs)} translated sentences for {n}")
         sep = "" if langs.cjk(lang) else " "
         zs = (zs + [""] * n)[:n] if len(zs) < n else zs[:n - 1] + [sep.join(zs[n - 1:])]
-    toks, sents = [], []
+    # (a marker the paragraph does not have, another paragraph's or one more than it has, is dropped: it would show a
+    # formula or a citation that is not there)
+    left = Counter(tk["a"] for tk in u["toks"] if "a" in tk)
+    toks, sents, made_up = [], [], []
     for z in zs:
         start = len(toks)
-        toks += written(z, u, atoms, [])
+        for tk in written(z, u, atoms, []):
+            if "a" in tk:
+                if left[tk["a"]] <= 0:
+                    made_up.append(tk["a"])
+                    continue
+                left[tk["a"]] -= 1
+            toks.append(tk)
         if toks and not langs.cjk(lang):  # sentences of a spaced language are separated by a space
             toks[-1]["s"] = 1
         sents.append([start, len(toks)])
+    if made_up:
+        warn(f"{u['id']}: dropped {len(made_up)} marker(s) the reply made up: {', '.join(sorted(set(made_up)))}")
     if toks:
         toks[-1].pop("s", None)
     missing = {tk["a"] for tk in u["toks"] if "a" in tk} - {tk["a"] for tk in toks if "a" in tk}

@@ -82,6 +82,21 @@ class Corrections(unittest.TestCase):
     def first(self, doc):
         return next(uid for c in doc["chunks"] for uid in c["units"] if "zh" in doc["units"][uid].get("tr", {}))
 
+    def test_a_marker_the_paragraph_does_not_have_is_dropped(self):
+        doc = self.translated()
+        u = doc["units"][self.first(doc)]
+        output = translate.said(u["tr"]["zh"])
+        mine = [tk["a"] for tk in u["toks"] if "a" in tk]
+        other = "a99"   # (another paragraph's citation)
+        doc["atoms"][other] = {"kind": "cite", "text": "[9]"}
+        output["sentences"][0] += f" ⟦{other}⟧ ⟦{mine[0]}⟧"
+        warnings = []
+        result = translate.assemble(u, output, doc["atoms"], "zh", warnings.append)
+        got = [tk["a"] for tk in result["toks"] if "a" in tk]
+        self.assertNotIn(other, got)
+        self.assertEqual(sorted(got), sorted(mine))
+        self.assertTrue(any("made up" in w for w in warnings))
+
     def test_a_translation_reads_back_as_the_same_tokens(self):
         for lang in ("zh", "de"):
             doc = self.translated(lang)
@@ -189,9 +204,9 @@ class Corrections(unittest.TestCase):
         doc = self.stored()
         u = doc["units"][uid]
         u["toks"] = u["toks"][:-3] + [{"t": "other"}, {"t": "."}]   # (its text edited)
-        u["tr"]["zh"] = translate.assemble(u, {"sentences": ["甲 ⟦a0⟧ ⟦a1⟧。", "乙 ⟦a2⟧。"], "takeaway": "要点", "reason": "", "topic": "要点"}, doc["atoms"], "zh", self.fail)
+        u["tr"]["zh"] = translate.assemble(u, {"sentences": ["甲 ⟦a0⟧ ⟦a1⟧。", "乙。"], "takeaway": "要点", "reason": "", "topic": "要点"}, doc["atoms"], "zh", self.fail)
         corrections.apply(self.pid, doc, "zh")
-        self.assertEqual(translate.said(u["tr"]["zh"])["sentences"], ["甲 ⟦a0⟧ ⟦a1⟧。", "乙 ⟦a2⟧。"])
+        self.assertEqual(translate.said(u["tr"]["zh"])["sentences"], ["甲 ⟦a0⟧ ⟦a1⟧。", "乙。"])
 
     def test_a_note_in_the_translation_stays_on_its_words(self):
         doc = self.translated()
