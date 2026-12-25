@@ -13,7 +13,10 @@
 // letting a chip's linked chips stay lit while the rest of the map steps back.
 (() => {
   'use strict';
-  const D = JSON.parse(document.getElementById('paper-data').textContent);
+  const paperData = document.getElementById('paper-data');
+  const D = JSON.parse(paperData.textContent);
+  paperData.textfoldDocument = D;
+  if (D.app && new URLSearchParams(location.search).get('embed') === '1') document.documentElement.classList.add('tf-embed');
   const U = D.units, A = D.atoms, EDGES = D.edges || [], ALIAS = D.alias || {};
   const BAR = [4, 3, 2, 1, 0];
   const ROLES = ['claim', 'gap', 'method', 'setup', 'result', 'analysis', 'limitation', 'context'];
@@ -71,6 +74,7 @@
   const lvBlocks = [];                    // blocks that show or hide by level: equations, raw blocks, title-page leftovers, bare figures
   const chunkOf = {};                     // uid -> chunk
   const headEls = [];                     // [chunk, heading element, stake element]
+  const eqById = new Map();
   const eqEls = [];                       // the equations set apart, each with the paragraph it goes with (_unit)
   D.chunks.forEach((c) => c.units.forEach((uid) => { chunkOf[uid] = c; }));
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } } };
@@ -483,6 +487,7 @@
   const flipName = (n) => { const p = n.split(',').map((x) => x.trim()); return p.length === 2 ? `${p[1]} ${p[0]}` : n; };
   // a title the model translated keeps $...$: show the heading's own formula when it matches, else KaTeX
   function mathify(text, refHtml) {
+    if (!String(text).includes('$')) return esc(text);
     const t = document.createElement('template');
     t.innerHTML = refHtml || '';
     const maths = [...t.content.querySelectorAll('math')];
@@ -560,7 +565,6 @@
     else { link.removeAttribute('href'); link.textContent = sourceName(m); }
     docEl.append(paperHead);
     const chunksEl = h('div', 'chunks');
-    docEl.append(chunksEl);
     const chunkById = Object.fromEntries(D.chunks.map((c) => [c.id, c]));
     let body = chunksEl, list = null, listId = null, front = null;
     const boxes = [];       // open theorem / definition / proof frames
@@ -621,6 +625,7 @@
         if (b.id) f.id = b.id;
         if (!b.cap) { bareFigs.push(f); lvBlocks.push(f); }
         const fb = h('div', 'fbody', b.html); fb.dataset.id = `fb:${b.id}`;
+        if (D.app) for (const img of fb.querySelectorAll('img:not([loading])')) img.loading = 'lazy';
         embeds(fb);
         f.append(fb);
         if (b.pdf && D.app) f.append(pdfOffer(b.pdf === 'cut'));
@@ -634,14 +639,29 @@
       } else if (b.k === 'eq' || b.k === 'raw') {
         list = null;
         const e = h('div', b.k, b.html); e.dataset.id = `${b.k}:${b.id || Math.random().toString(36).slice(2)}`;
+        // Restore this existing web snapshot's numbered prose misread as code.
+        // Display only: preserve its original unit IDs, layers and notes.
+        if (b.k === 'raw' && D.meta.id === 'web-nature-com-b38ced47a134') {
+          const code = e.querySelector('pre > code');
+          const text = code && code.textContent.trim();
+          const match = text && /^\((\d+)\)\s*([\s\S]{50,})$/.exec(text);
+          if (match) {
+            const html = mdLite(match[2].replace(/\s*\n\s*/g, ' '))
+              .replace(/&lt;(\/?)sub&gt;/g, '<$1sub>').replace(/&lt;(\/?)sup&gt;/g, '<$1sup>');
+            e.innerHTML = `<div style="display:flex;gap:.8em"><span>(${match[1]})</span><div>${html}</div></div>`;
+            texify(e);
+          }
+        }
         if (b.k === 'eq') {
           e.dataset.eq = b.id; e.dataset.chunk = b.chunk; eqEls.push(e);
+          if (!eqById.has(b.id)) eqById.set(b.id, e);
           if (lastU) e._unit = lastU; else eqWait.push(e);
         }
         e.dataset.l = level; lvBlocks.push(e);
         target.append(e);
       }
     }
+    docEl.append(chunksEl);
     if (D.bib) {
       const bib = h('details', 'bib'); bib.dataset.id = 'bib';
       bib.append(h('summary'), h('div', null, D.bib));
@@ -1827,7 +1847,11 @@
     if (busy) { queued = () => setLang(l); return; }
     store.set('dr-lang', l);
     readerLang = l; ui = I18N.uiFor(l); store.set(UI_KEY, l);   // the interface goes with the text (in English when it has no words for it)
-    if (D.app) history.replaceState(null, '', `?lang=${encodeURIComponent(l)}${location.hash}`);
+    if (D.app) {
+      const query = new URLSearchParams(location.search);
+      query.set('lang', l);
+      history.replaceState(null, '', `?${query}${location.hash}`);
+    }
     const hot = unitsNear(innerHeight * 1.5, innerHeight * 1.5);
     const band = level === 0 ? null : bandAround(defaultAnchor(), { 4: 30, 3: 45, 2: 60, 1: 150 }[level], hot);
     morph(() => { lang = l; applyLang(); renderAll(hot, band); }, defaultAnchor());
@@ -1910,7 +1934,7 @@
   function edgeTarget(tk, id) {
     if (tk === 'unit') return unitBox(id);
     if (tk === 'chunk') { const s = document.getElementById(id); return s && s.querySelector('.hd'); }
-    if (tk === 'eq') return docEl.querySelector(`[data-id="eq:${CSS.escape(id)}"]`);
+    if (tk === 'eq') return eqById.get(id);
     return document.getElementById(id);
   }
   function resolve(htmlId) {
@@ -3975,7 +3999,7 @@ math { font-size: 1.05em; }
   //    each paragraph found on it by its own words (the paper's language, whatever language it is read in). A click
   //    on a paragraph shows where it is on its page; reading on carries the pages along; a click on a page goes to its
   //    paragraph ──
-  const PDF_OK = (!!D.app && /^(\d{4}\.\d{4,5}|pmc\d+|ppr\d+|(biorxiv|medrxiv)-[0-9.]+|pdf-[0-9a-f]{16})$/.test(D.meta.id))   // (pdf.has_source)
+  const PDF_OK = (!!D.app && /^(\d{4}\.\d{4,5}|arxiv-[a-z.-]+_\d{7}|pmc\d+|ppr\d+|(biorxiv|medrxiv)-[0-9.]+|pdf-[0-9a-f]{16})$/.test(D.meta.id))   // (pdf.has_source)
     || (!!D.app && !!(D.meta.shared && D.meta.shared.pdf))   // a text shared by a link, with its PDF (received.py)
     || !!(D.pdf && D.pdfjs)   // a saved page that carries its PDF, and PDF.js to show it
     || !!D.pdfOpen   // a saved page without it: where its site has it (the pane says so, with the link)
@@ -5332,8 +5356,82 @@ math { font-size: 1.05em; }
   }
   addEventListener('resize', () => { snapNow(); capEpoch++; relayout(); geom = null; placeThumb(); warmSoon(); });
 
+  // A reader-owned index of numbered display equations, built on demand from the original blocks.
+  function setupEquationIndex() {
+    const bar = document.querySelector('.topbar');
+    if (!bar) return;
+    const open = h('button', 'eq-index-open');
+    open.type = 'button'; open.textContent = '∑ 公式';
+    open.setAttribute('aria-label', '打开全文公式预览');
+    open.setAttribute('aria-expanded', 'false');
+    const panel = h('aside', 'eq-index');
+    panel.hidden = true; panel.setAttribute('aria-label', '全文公式预览');
+    const header = h('div', 'eq-index-head');
+    const title = h('strong'); title.textContent = '全文公式';
+    const close = h('button', 'eq-index-close'); close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', '关闭公式侧边栏');
+    const search = h('input', 'eq-index-search'); search.type = 'search'; search.placeholder = '搜索编号、章节或 LaTeX'; search.setAttribute('aria-label', '搜索公式');
+    const status = h('div', 'eq-index-status');
+    const list = h('div', 'eq-index-list');
+    header.append(title, close); panel.append(header, search, status, list); bar.append(open); document.body.append(panel);
+    let entries = null;
+    function index() {
+      return eqEls.flatMap(el => {
+        const numbers = [...el.querySelectorAll('.ltx_tag_equation, .ltx_eqn_eqno')]
+          .filter(node => !node.querySelector('.ltx_tag_equation'))
+          .map(node => node.textContent.trim()).filter(Boolean);
+        if (!numbers.length) return [];
+        const section = D.chunks.find(c => c.id === el.dataset.chunk);
+        const first = numbers[0].replace(/^[\s(（]+|[\s)）]+$/g, '');
+        const chapter = /^([A-Za-z]+|\d+)\.(?:\d+)/.exec(first);
+        const group = chapter ? `第 ${chapter[1]} 章` : (section?.title || '其他公式');
+        const math = [...el.querySelectorAll('math')].map(texOf).filter(Boolean).join(' ');
+        return [{el, numbers: numbers.join(' '), group, math, section: section?.title || ''}];
+      });
+    }
+    function render() {
+      const query = search.value.trim().toLocaleLowerCase();
+      const found = entries.filter(item => `${item.numbers} ${item.group} ${item.section} ${item.math}`.toLocaleLowerCase().includes(query));
+      status.textContent = `${found.length} / ${entries.length} 个带编号的公式块`;
+      list.replaceChildren();
+      if (!found.length) { const empty = h('p', 'eq-index-empty'); empty.textContent = query ? '没有匹配的公式。' : '本文未识别到带编号的公式。'; list.append(empty); return; }
+      const groups = new Map();
+      found.forEach(item => { if (!groups.has(item.group)) groups.set(item.group, []); groups.get(item.group).push(item); });
+      for (const [name, items] of groups) {
+        const section = document.createElement('details'); section.open = !!query || groups.size === 1;
+        const summary = document.createElement('summary'); summary.textContent = `${name} · ${items.length}`;
+        const content = h('div', 'eq-index-items');
+        let populated = false;
+        const populate = () => {
+          if (populated) return;
+          populated = true;
+          for (const item of items) {
+            const button = h('button', 'eq-index-item'); button.type = 'button';
+            const label = h('span', 'eq-index-label'); label.textContent = item.numbers;
+            const preview = h('span', 'eq-index-preview');
+            for (const child of item.el.children) preview.append(child.cloneNode(true));
+            preview.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+            const context = h('span', 'eq-index-context'); context.textContent = item.section;
+            button.append(label, preview, context);
+            button.addEventListener('click', () => go(item.el, button));
+            content.append(button);
+          }
+        };
+        section.addEventListener('toggle', () => { if (section.open) populate(); });
+        section.append(summary, content); list.append(section);
+        if (section.open) populate();
+      }
+    }
+    open.addEventListener('click', () => {
+      panel.hidden = !panel.hidden; open.setAttribute('aria-expanded', String(!panel.hidden));
+      if (!panel.hidden) { if (!entries) { entries = index(); render(); } search.focus(); }
+    });
+    close.addEventListener('click', () => { panel.hidden = true; open.setAttribute('aria-expanded', 'false'); open.focus(); });
+    search.addEventListener('input', render);
+  }
+
   // ── start ────────────────────────────────────────────────────────────
   build();
+  setupEquationIndex();
   drawDiagrams();
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawDiagrams());
   for (const [c, hd, st] of headEls) secs.set(c.id, { c, sec: hd.parentNode, hd, st });
@@ -5462,4 +5560,5 @@ math { font-size: 1.05em; }
     get staged() { return !!stage; }, get _caps() { return caps; }, get keyframes() { return caps.map((c) => (c ? c.P.size : 0)); },
     // holding the zoom at a position, as a hand would (for looking at the motion frame by frame)
     scrubTo(p) { clearTimeout(snapTimer); holding = true; aimLevel = null; goal = Math.max(0, Math.min(4, p)); kick(); }, letGo() { release(); } };
+  if (D.app && window.frameElement) window.frameElement.dispatchEvent(new Event('tf:reader-ready'));
 })();

@@ -10,7 +10,7 @@
 // (main.js) and opens the library.
 
 // a document's id, as textfold/store.py's valid_id has it (tests/test_desktop_links.py keeps the two the same)
-const ARXIV_ID = String.raw`\d{4}\.\d{4,5}`;
+const ARXIV_ID = String.raw`\d{4}\.\d{4,5}|arxiv-(?:astro-ph|cond-mat|gr-qc|hep-(?:ex|lat|ph|th)|math-ph|nucl-(?:ex|th)|physics|quant-ph|nlin|cs|math|q-bio|stat|econ|adap-org|alg-geom|ao-sci|atom-ph|bayes-an|chao-dyn|chem-ph|cmp-lg|comp-gas|dg-ga|funct-an|mtrl-th|patt-sol|plasm-ph|q-alg|solv-int|supr-con)(?:\.[a-z]{2})?_\d{7}`;
 const IMPORTED_ID = String.raw`md-[a-z0-9]+(?:-[a-z0-9]+)*|pmc\d{4,9}|ppr\d{4,9}|(?:biorxiv|medrxiv)-[0-9.]{3,40}|wiki-[a-z][a-z-]{1,15}-\d{1,10}`
   + String.raw`|gh-[a-z0-9-]{1,39}--[a-z0-9._-]{1,100}|(?:pdf|doc)-[0-9a-f]{16}|web-[a-z0-9-]{1,40}-[0-9a-f]{12}`
   + String.raw`|shared-[0-9a-f]{12}`;

@@ -103,7 +103,7 @@ rebinding) is the same origin as its requests to the browser, so only the name t
 keys live in ~/.textfold/settings.json (mode 600), never in the project folder, which may be synced or shared.
 """
 import base64
-import hashlib
+import gzip
 import json
 import math
 import os
@@ -111,6 +111,7 @@ import queue
 import re
 import shutil
 import signal
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -119,17 +120,21 @@ import traceback
 import urllib.parse
 import urllib.request
 import uuid
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, adapt, agents, bridges, build, corrections, engine, fetch, fold, ids, langs, library, llm, local, models, news, notes, office, pdf, pdfdoc, pdffigs, pdftext, pipeline, providers, received, record, share, store, zotero
+from . import bundles, identifiers, import_history
+from . import __version__, adapt, agents, bridges, build, corrections, engine, fetch, fold, ids, langs, library, llm, local, models, news, notes, office, paper_chat, pdf, pdfdoc, pdffigs, pdftext, pipeline, providers, reader_cache, received, record, share, store, zotero
 
-STATIC = {"app.js": "text/javascript", "app.css": "text/css", "reader.js": "text/javascript",
+STATIC = {"collection-index.js": "text/javascript", "app.js": "text/javascript", "app.css": "text/css", "reader.js": "text/javascript",
           "reader.css": "text/css", "i18n.js": "text/javascript", "tutorial.js": "text/javascript", "webmcp.js": "text/javascript",
-          "notes.js": "text/javascript", "notes.css": "text/css"}
+          "library.js": "text/javascript", "library.css": "text/css",
+          "notes.js": "text/javascript", "notes.css": "text/css", "paper-chat.js": "text/javascript"}
 # fonts and KaTeX, kept here so that no page asks another server for them (web/vendor)
-IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+               ".svg": "image/svg+xml"}   # (a drawing inlined in the source, served as a file: build._external_images)
 VENDOR_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".woff2": "font/woff2",
                 ".txt": "text/plain; charset=utf-8", ".wasm": "application/wasm"}
 
@@ -224,11 +229,16 @@ def models_payload():
 
 
 class Jobs:
-    """Two queues, each worked one job at a time: generation (model calls: waits on the network) and the PDF engine
-    (installing it, converting a file: the computer's own GPU), so that one PDF converts while another is generated."""
+    """Resolve batch identifiers separately from paper generation and local PDF conversion."""
 
     def __init__(self):
         self.items, self.q, self.eq = {}, queue.Queue(), queue.Queue()
+        self.batch_queue = queue.Queue()
+        self.history = import_history.ImportHistory(store.DATA)
+        self.batch_watch = {}
+        self.watch_lock = threading.Lock()
+        self.document_locks = [threading.Lock() for _ in range(32)]
+        self.submissions = threading.Lock()
         self.stops = {}   # job id -> threading.Event, set when the reader stops it (kept out of the job: it is sent as JSON)
         self.pending = {}  # files that wait for the engine to be installed: pid -> (file, name, lang)
         for side in (store.DATA / "uploads").glob("*.json"):   # (kept beside each, so a restart forgets none)
@@ -239,30 +249,100 @@ class Jobs:
                     self.pending[f.stem] = (str(f), w["name"], w["lang"])
             except (OSError, ValueError, KeyError, AttributeError):
                 pass
-        threading.Thread(target=self.work, daemon=True).start()
+        for _ in range(2):
+            threading.Thread(target=self.work, daemon=True).start()
         threading.Thread(target=self.work_engine, daemon=True).start()
+        threading.Thread(target=self.work_batches, daemon=True).start()
 
     def _new(self, q, **kw):
         job = {"id": uuid.uuid4().hex[:10], "kind": "generate", "pid": "", "lang": "", "force": False, "status": "queued",
                "stage": "queued", "done": 0, "total": 0, "error": "", "log": [], "created": time.time(), "finished": None, **kw}
+        if job["kind"] == "batch":
+            self.history.start(job)
         self.items[job["id"]] = job
         self.stops[job["id"]] = threading.Event()
         q.put(job["id"])
         return job
 
     def _same(self, **kw):   # the same request already waiting or running (and not being stopped) is that job
-        return next((j for j in self.items.values() if j["status"] in ("queued", "running") and not j.get("stopping")
+        return next((j for j in list(self.items.values()) if j["status"] in ("queued", "running") and not j.get("stopping")
                      and all(j.get(k) == v for k, v in kw.items())), None)
 
-    def submit(self, ref, lang, force, attach=None):
+    def submit(self, ref, lang, force, attach=None, folder=None):
         pid = store.resolve(ref)
-        return self._same(kind="generate", pid=pid, lang=lang) or self._new(self.q, pid=pid, lang=lang, force=bool(force), attach=attach)
+        with self.submissions:
+            same = self._same(kind="generate", pid=pid, lang=lang, force=bool(force), attach=attach)
+            if same:
+                if folder and not same.get("folder"):
+                    same["folder"] = folder
+                return same
+            return self._new(self.q, pid=pid, lang=lang, force=bool(force), attach=attach, folder=folder)
+
+    def batch_import(self, text, lang, parent, name):
+        refs, duplicates, unmatched = identifiers.extract(text)
+        if not refs:
+            raise ValueError("没有识别到 DOI、arXiv、PMID、PMC 或 PPR 编号。")
+        if parent and not any(f["id"] == parent for f in library.folders()["folders"]):
+            raise ValueError("目标集合已删除，请重新选择。")
+        folder = parent
+        if name is not None:
+            created = library.change({"op": "new", "name": name, "parent": parent})["folders"][-1]
+            folder = created["id"]
+        with self.submissions:
+            return self._new(self.batch_queue, kind="batch", title=name or "批量导入", folder=folder,
+                             refs=refs, total=len(refs), duplicates=duplicates, unmatched=unmatched,
+                             entries=[], lang=lang)
+
+    def work_batches(self):
+        while True:
+            job = self.items[self.batch_queue.get()]
+            if job["status"] == "stopped":
+                continue
+            stop = self.stops[job["id"]]
+            job["status"] = "running"
+            try:
+                self._dispatch_batch(job, stop)
+            except Exception as error:
+                self._end(job, error, stop)
+                self._finish_batch(job)
+
+    def _dispatch_batch(self, job, stop):
+        seen = set()
+        for ref in job["refs"]:
+            if stop.is_set():
+                raise llm.Stopped()
+            entry = {"ref": ref}
+            pid = None
+            try:
+                pid = store.resolve(ref)
+                if stop.is_set():
+                    raise llm.Stopped()
+                if pid in seen or store.readable(pid):
+                    entry["state"] = "existing"
+                else:
+                    child = self.submit(pid, job["lang"], False, folder=job["folder"])
+                    entry["job"] = child["id"]
+                seen.add(pid)
+            except llm.Stopped:
+                raise
+            except Exception as error:
+                entry["error"] = str(error)[:240]
+            if "job" in entry:
+                with self.watch_lock:
+                    self._track_import(job["id"], ref, child)
+            else:
+                self.history.entry(job["id"], ref, pid, entry.get("state", "error"), entry.get("error", ""))
+            job["entries"].append(entry)
+            job["done"] += 1
+        job.update(status="done", stage="done", finished=time.time())
+        self._finish_batch(job)
 
     def convert(self, pid, file, name, lang, tier=None, replace=False):
         """A file through the engine (then generated): file is on disk; replace converts a stored one again."""
         tier = engine.tier_for(file, tier or models.load_settings().get("pdf_tier") or "fast")
-        return self._same(kind="convert", pid=pid) or self._new(self.eq, kind="convert", pid=pid, lang=lang, file=str(file), name=name,
-                                                                title=name, tier=tier, replace=bool(replace))
+        with self.submissions:
+            return self._same(kind="convert", pid=pid) or self._new(self.eq, kind="convert", pid=pid, lang=lang,
+                    file=str(file), name=name, title=name, tier=tier, replace=bool(replace))
 
     def wait_for_engine(self, pid, file, name, lang):
         """A file kept until the engine is installed (then converted), with a note of its name and language beside it."""
@@ -306,7 +386,8 @@ class Jobs:
         return job
 
     def install_engine(self):
-        return self._same(kind="install") or self._new(self.eq, kind="install", title="PDF engine")
+        with self.submissions:
+            return self._same(kind="install") or self._new(self.eq, kind="install", title="PDF engine")
 
     def superseded(self, pid):
         """A document about to be converted again: the languages it has, is being generated in, and its edited text
@@ -325,11 +406,15 @@ class Jobs:
         job = self.items.get(job_id)
         if not job or job["status"] not in ("queued", "running"):
             return job
+        self.stops[job_id].set()
         if job["status"] == "queued":   # never started: off the queue (work() skips it)
             job.update(status="stopped", finished=time.time())
+            if job["kind"] == "batch":
+                self._finish_batch(job)
+            else:
+                self._checkpoint_import(job)
         else:
             job["stopping"] = True
-            self.stops[job_id].set()
         return job
 
     def _progress(self, job, stop):
@@ -340,6 +425,7 @@ class Jobs:
             if stage in ("ladder", "links", "translate", "done"):   # parsed: the reader can open it (in its own words)
                 job["readable"] = True
             if job["kind"] == "generate" and stage not in ("queued", "fetch") and (store.pdir(job["pid"]) / "meta.json").exists():
+                library.file_import(job["pid"], job.pop("folder", None))
                 if not job.get("title"):   # a new paper's title, once it is parsed
                     try:
                         job["title"] = json.loads(store.read_text(store.pdir(job["pid"]) / "meta.json"))["title"]
@@ -372,6 +458,7 @@ class Jobs:
 
     def _end(self, job, e, stop):
         if job["pid"] and store.readable(job["pid"]):
+            library.file_import(job["pid"], job.pop("folder", None))
             job["readable"] = True   # what failed was its levels: it reads as written (an arXiv page without its
             # metadata yet does not)
         if isinstance(e, (llm.Stopped, engine.Stopped)) or stop.is_set():
@@ -381,7 +468,8 @@ class Jobs:
             self._log(job)(traceback.format_exc()[-4000:])   # (enough to keep the calls that led there)
             print(f"job {job['id']} {job['pid']} {job['lang']} failed:\n" + "\n".join(job["log"][-12:]), flush=True)
         job["finished"] = time.time()
-        PAGES.pop(job["pid"], None)
+        if job["pid"]:
+            invalidate_page(job["pid"], None)
 
     def work(self):
         while True:
@@ -402,8 +490,12 @@ class Jobs:
                     job["model"] = spec["id"]
                 except RuntimeError:   # none: the paper is still fetched and parsed, to be read as written
                     spec = None
-                pipeline.generate(job["pid"], job["lang"], spec, force=job["force"], progress=self._progress(job, stop), log=self._log(job), stop=stop,
-                                  shown=lambda n: job.update(shown=n))   # (a translation's sections the page can show already)
+                with self.document_locks[hash(job["pid"]) % len(self.document_locks)]:
+                    if stop.is_set():
+                        raise llm.Stopped()
+                    pipeline.generate(job["pid"], job["lang"], spec, force=job["force"],
+                                      progress=self._progress(job, stop), log=self._log(job), stop=stop,
+                                      shown=lambda n: job.update(shown=n))
                 job["status"] = "done"
             except Exception as e:  # shown in the app; the traceback stays in the job log
                 if str(e) == "no-html" and not stop.is_set():
@@ -420,8 +512,10 @@ class Jobs:
                         e = e2
                 self._end(job, e, stop)
                 continue
+            finally:
+                self._checkpoint_import(job)
             job["finished"] = time.time()
-            PAGES.pop(job["pid"], None)
+            invalidate_page(job["pid"], None)
 
     def _pdf_link(self, job, url=None):
         url = url or store.read_text(store.pdir(job["pid"]) / "url.txt").strip()
@@ -431,6 +525,8 @@ class Jobs:
         shutil.rmtree(store.pdir(job["pid"]), ignore_errors=True)   # (only its address was there)
         pid = pdfdoc.pid_of(data)
         zotero.relink(job["pid"], pid)
+        library.redirect_import(job["pid"], pid)
+        library.file_import(pid, job.get("folder"))
         name = Path(urllib.parse.urlparse(url).path).name or "document.pdf"
         f = store.DATA / "uploads" / f"{pid}.pdf"
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -459,12 +555,14 @@ class Jobs:
         if job.get("attach"):
             self._fallback(job)
         else:
-            self._pdf_link(job, f"https://arxiv.org/pdf/{job['pid']}")
+            self._pdf_link(job, f"https://arxiv.org/pdf/{fetch.arxiv_ref(job['pid'])}")
 
     def _fallback(self, job):
         file = Path(job["attach"])
         pid = file.stem
         zotero.relink(job["pid"], pid)
+        library.redirect_import(job["pid"], pid)
+        library.file_import(pid, job.get("folder"))
         job.update(finished=time.time())
         if engine.where():
             nxt = self.convert(pid, file, job.get("name") or file.name, job["lang"])
@@ -499,7 +597,10 @@ class Jobs:
                         log("the engine could not read this file: TextFold reads it itself")
                         office.convert(job["file"], out)
                     langs = self.superseded(job["pid"]) if job["replace"] else []
-                    pdfdoc.store_pdf(job["pid"], out, pdfdoc.read_output(out), job["name"], job["tier"], replace=job["replace"])
+                    with self.document_locks[hash(job["pid"]) % len(self.document_locks)]:
+                        if stop.is_set():
+                            raise llm.Stopped()
+                        pdfdoc.store_pdf(job["pid"], out, pdfdoc.read_output(out), job["name"], job["tier"], replace=job["replace"])
                     src = store.pdir(job["pid"]) / pdfdoc.kept_name(job["pid"], job["file"])   # the file itself, kept
                     if not src.exists():
                         src.write_bytes(Path(job["file"]).read_bytes())
@@ -507,7 +608,7 @@ class Jobs:
                     if Path(job["file"]).parent == store.DATA / "uploads":
                         Path(job["file"]).unlink(missing_ok=True)
                         Path(job["file"]).with_suffix(".json").unlink(missing_ok=True)
-                    PAGES.pop(job["pid"], None)
+                    invalidate_page(job["pid"], None)
                     job["readable"] = True
                     job["next"] = self.submit(job["pid"], job["lang"] or None, False)["id"]   # its levels, in the other queue
                     base = store.text_lang(job["pid"])
@@ -519,11 +620,63 @@ class Jobs:
                 if job["kind"] == "convert":   # what the engine wrote before it failed
                     shutil.rmtree(store.DATA / "uploads" / f"{job['pid']}-{job['tier']}", ignore_errors=True)
                 self._end(job, e, stop)
+            finally:
+                self._checkpoint_import(job)
+
+    def recent_batches(self, limit=30):
+        with self.submissions:
+            return self.history.recent(limit)
+
+    def _finish_batch(self, job):
+        try:
+            self.history.finish(job["id"], job["status"])
+        except sqlite3.Error as error:
+            self._log(job)(f"Could not save import status: {error}")
+
+    def _current_child(self, child):
+        while child:
+            snapshot = child.copy()
+            if snapshot.get("next") and snapshot["status"] in ("moved", "done"):
+                child = self.items[snapshot["next"]]
+            else:
+                return snapshot
+
+    def _track_import(self, batch, ref, child):
+        # The successor can already have finished by the time its parent announces the handoff.
+        child = self._current_child(child)
+        self.history.entry(batch, ref, child["pid"], child["status"], child.get("error", ""), child.get("readable", False))
+        if child["status"] in ("queued", "running"):
+            self.batch_watch.setdefault(child["id"], []).append((batch, ref))
+
+    def _checkpoint_import(self, child):
+        with self.watch_lock:
+            for batch, ref in self.batch_watch.pop(child["id"], ()):
+                try:
+                    self._track_import(batch, ref, child)
+                except sqlite3.Error as error:
+                    self._log(child)(f"Could not save import result: {error}")
+
+    def batch_report(self, batch_id):
+        job = self.items.get(batch_id)
+        if not job or job["kind"] != "batch":
+            return self.history.report(batch_id)
+        rows = []
+        for entry in job["entries"]:
+            child = self._current_child(self.items.get(entry.get("job")))
+            if child:
+                rows.append({"ref": entry["ref"], "state": child["status"], "error": child.get("error"),
+                             "readable": child.get("readable", False)})
+            else:
+                rows.append({"state": "error", **entry})
+        return {"folder": job["folder"], "lang": job["lang"], "status": job["status"], "total": job["total"], "duplicates": job["duplicates"],
+                "unmatched": job["unmatched"], "entries": rows}
 
     def list(self):
         now = time.time()
 
         def shown(j):   # how long the engine has been at it, and since it last wrote a line (#113: 0/0 for 14 minutes)
+            if j.get("kind") == "batch":
+                return {k: v for k, v in j.items() if k not in ("refs", "entries", "unmatched")}
             if j["status"] != "running" or j["kind"] not in ("convert", "install") or not j.get("started"):
                 return j
             ran = {"ran": int(now - j["started"])}
@@ -558,6 +711,7 @@ def take_file(jobs, data, headers):
         except received.NotShared:
             pass   # (a page of the web that names it: read as any saved page is)
     pid = pdfdoc.pid_of(data, ext)
+    library.file_import(pid, headers.get("X-Folder"))
     f = store.DATA / "uploads" / f"{pid}.{ext}"
     f.parent.mkdir(parents=True, exist_ok=True)
     if (store.pdir(pid) / "meta.json").exists():   # this file, converted before
@@ -600,14 +754,17 @@ def take_pdf(jobs, data, headers):
         f.write_bytes(data)
     if (store.pdir(pid) / "meta.json").exists():   # this file, converted before
         f.unlink()
+        library.file_import(pid, headers.get("X-Folder"))
         return {"job": jobs.submit(pid, lang, False), "via": "pdf"}, 200
     for ref in refs:
         try:
-            job = jobs.submit(ref, lang, False, attach=str(f))
+            options = {"folder": headers["X-Folder"]} if headers.get("X-Folder") else {}
+            job = jobs.submit(ref, lang, False, attach=str(f), **options)
         except Exception:   # not a paper online (ValueError), or its server out of reach
             continue
         job.setdefault("name", name)
         return {"job": job, "via": "online", "ref": ref}, 200
+    library.file_import(pid, headers.get("X-Folder"))
     if engine.where():
         return {"job": jobs.convert(pid, f, name, lang), "via": "pdf"}, 200
     job = jobs.read_pdf(pid, f, name, lang)
@@ -617,7 +774,10 @@ def take_pdf(jobs, data, headers):
     return {"needs": "engine", "upload": pid, "name": name, "engine": engine.status()}, 200
 
 
-PAGES = {}  # pid -> (signature of its layers and template, rendered page)
+PAGES = OrderedDict()  # pid -> (source and asset revision, compressed reader page)
+PAGES_LOCK = threading.Lock()
+PAGE_BUILD_LOCKS = [threading.Lock() for _ in range(16)]
+PAGE_CACHE_BYTES = 32 * 1024 * 1024
 RELAYOUT = threading.Lock()
 
 
@@ -684,18 +844,77 @@ def saved_page(pid, lang, kinds, current, with_pdf):
     return build.page(doc, app=False, saved=saved), doc["meta"].get("name") or doc["meta"]["title"]
 
 
+def invalidate_page(pid, default=None):
+    with PAGES_LOCK:
+        PAGES.pop(pid, default)
+    reader_cache.clear(pid)
+
+
+def page_revision(pid):
+    d = store.pdir(pid)
+    reader_assets = ("template.html", "reader.js", "reader.css", "i18n.js", "collection-index.js", "app.js", "app.css", "tutorial.js", "webmcp.js")
+    files = [d / name for name in ("source.html", "meta.json", ids.FILE, "history/source.md", "img/pdf-figures.json")]
+    files.extend(sorted((d / "layers").glob("*.json")))
+    files.extend(build.WEB / name for name in reader_assets)
+    return reader_cache.code_version(), library.name_of(pid), tuple((f, store.file_revision(f)) for f in files)
+
+
+def _memory_page(pid, revision):
+    with PAGES_LOCK:
+        hit = PAGES.get(pid)
+        if hit and hit[0] == revision:
+            PAGES.move_to_end(pid)
+            return hit[1]
+
+
+def reader_page_gzip(pid):
+    if store._nonlocal():
+        return reader_cache.encode(build.page(assembled(pid), app=True))
+    revision = page_revision(pid)
+    cached = _memory_page(pid, revision)
+    if cached is not None:
+        return cached
+    # A hot tab never queues behind a different paper rendering in this lock stripe.
+    with PAGE_BUILD_LOCKS[hash(pid) % len(PAGE_BUILD_LOCKS)]:
+        revision = page_revision(pid)
+        cached = _memory_page(pid, revision)
+        if cached is not None:
+            return cached
+        data = reader_cache.get(pid, revision)
+        if data is None:
+            data = reader_cache.encode(build.page(assembled(pid), app=True))
+            if page_revision(pid) != revision:
+                return data  # A layer changed during rendering. The next open will use the new revision.
+            reader_cache.put(pid, revision, data)
+        with PAGES_LOCK:
+            if len(data) <= PAGE_CACHE_BYTES:
+                PAGES[pid] = (revision, data)
+                PAGES.move_to_end(pid)
+                used = sum(len(entry[1]) for entry in PAGES.values())
+                while used > PAGE_CACHE_BYTES or len(PAGES) > 64:
+                    _, (_, old) = PAGES.popitem(last=False)
+                    used -= len(old)
+        return data
+
+
 def reader_page(pid):
-    layers = store.pdir(pid) / "layers"
-    sig = tuple(sorted((f.name, f.stat().st_mtime) for f in layers.glob("*.json"))) if layers.exists() else ()
-    sig += ((build.WEB / "template.html").stat().st_mtime, library.name_of(pid))  # a changed page template, or name, re-renders too
-    gone = store.pdir(pid) / ids.FILE
-    sig += (gone.stat().st_mtime_ns if gone.exists() else 0,)
-    sig += tuple((name, (build.WEB / name).stat().st_mtime_ns) for name in STATIC)
-    hit = PAGES.get(pid)
-    if not hit or hit[0] != sig:
-        hit = (sig, build.page(assembled(pid), app=True))
-        PAGES[pid] = hit
-    return hit[1]
+    return gzip.decompress(reader_page_gzip(pid)).decode("utf-8")
+
+
+def supports_gzip(header):
+    wildcard = False
+    for part in header.lower().split(","):
+        encoding, _, parameter = part.strip().partition(";")
+        if encoding.strip() not in ("gzip", "*"):
+            continue
+        try:
+            accepted = not parameter or float(parameter.strip().removeprefix("q=")) > 0
+        except ValueError:
+            accepted = False
+        if encoding.strip() == "gzip":
+            return accepted
+        wildcard = accepted
+    return wildcard
 
 
 def listed():
@@ -744,13 +963,17 @@ def addressed_here(host):
 
 
 def make_handler(jobs):
+    downloads = bundles.Downloads()
+
     class Handler(BaseHTTPRequestHandler):
-        def send(self, code, body, ctype="application/json; charset=utf-8", cache="no-store"):
+        def send(self, code, body, ctype="application/json; charset=utf-8", cache="no-store", headers=()):
             data = body if isinstance(body, bytes) else body.encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", cache)
+            for key, value in headers:
+                self.send_header(key, value)
             self.end_headers()
             try:
                 self.wfile.write(data)
@@ -759,6 +982,22 @@ def make_handler(jobs):
 
         def json(self, obj, code=200):
             self.send(code, json.dumps(obj, ensure_ascii=False))
+
+        def send_zip(self, archive, name=None):
+            length = archive.tell()
+            archive.seek(0)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(length))
+            self.send_header("Cache-Control", "no-store")
+            if name:
+                fallback = name if name.isascii() else "TextFold-papers.textfold.zip"
+                self.send_header("Content-Disposition", f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(name)}")
+            self.end_headers()
+            try:
+                shutil.copyfileobj(archive, self.wfile, length=256 * 1024)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
         def do_GET(self):
             if not addressed_here(self.headers.get("Host")):   # (DNS rebinding: the module's docstring)
@@ -809,13 +1048,28 @@ def make_handler(jobs):
                         self.send_header("Location", "/")
                         self.end_headers()
                         return
-                    library.opened(m.group(1))
-                    return self.send(200, reader_page(m.group(1)), "text/html; charset=utf-8")
+                    pid = m.group(1)
+                    compressed = supports_gzip(self.headers.get("Accept-Encoding", ""))
+                    data = reader_page_gzip(pid)
+                    headers = [("Vary", "Accept-Encoding")]
+                    if compressed:
+                        headers.append(("Content-Encoding", "gzip"))
+                    else:
+                        data = gzip.decompress(data)
+                    self.send(200, data, "text/html; charset=utf-8", headers=headers)
+                    try:
+                        library.opened(pid)
+                    except (OSError, ValueError):
+                        pass  # The page is already sent; a read-only library can still be read.
+                    return
                 if u.path.startswith("/static/") and u.path[8:] in STATIC:
-                    data = (build.WEB / u.path[8:]).read_bytes()
-                    version = hashlib.sha256(data).hexdigest()
+                    data, version = build.shared_asset(u.path[8:])
                     cache = "private, max-age=31536000, immutable" if parse_qs(u.query).get("v") == [version] else "no-store"
-                    return self.send(200, data, STATIC[u.path[8:]] + "; charset=utf-8", cache=cache)
+                    headers = [("Vary", "Accept-Encoding")]
+                    if supports_gzip(self.headers.get("Accept-Encoding", "")):
+                        data = build.compressed_asset(data)
+                        headers.append(("Content-Encoding", "gzip"))
+                    return self.send(200, data, STATIC[u.path[8:]] + "; charset=utf-8", cache=cache, headers=headers)
                 if u.path.startswith("/static/vendor/"):
                     f = vendor_file(unquote(u.path[len("/static/vendor/"):]))
                     if f:
@@ -830,6 +1084,11 @@ def make_handler(jobs):
                     return self.json(library.folders())
                 if u.path == "/api/langs":
                     return self.json([{"code": code, "name": name} for code, name in langs.natives().items()])
+                if u.path == "/api/import-identifiers":
+                    return self.json(jobs.recent_batches())
+                if m := re.fullmatch(r"/api/import-identifiers/([0-9a-f]{10})", u.path):
+                    report = jobs.batch_report(m[1])
+                    return self.json(report) if report else self.json({"error": "找不到这次导入记录。"}, 404)
                 if u.path == "/api/jobs":
                     return self.json(jobs.list())
                 if u.path == "/api/storage":
@@ -912,6 +1171,21 @@ def make_handler(jobs):
                         return self.json({"error": "no such paper"}, 404)
                     asked = lambda k: [x for v in q.get(k, []) for x in v.split(",") if x][:1000]
                     return self.json(ids.lookup(pid, store.parsed(pid), asked("u"), asked("s")))
+                if m := re.fullmatch(r"/api/share/download/([A-Za-z0-9_-]{32})", u.path):
+                    item = downloads.take(m[1])
+                    if not item:
+                        return self.json({"error": "下载已过期，请重新打包。"}, 410)
+                    archive, name = item
+                    with archive:
+                        return self.send_zip(archive, name)
+                m = re.fullmatch(r"/api/share/([\w.-]+)", u.path)   # a paper packed for someone else: text, layers, pictures
+                if m and store.valid_id(m.group(1)):
+                    try:
+                        with tempfile.TemporaryFile() as archive:
+                            bundles.write_pack(archive, [m.group(1)])
+                            return self.send_zip(archive)
+                    except ValueError as e:
+                        return self.json({"error": str(e)}, 404)
                 m = re.fullmatch(r"/api/pdf/([\w.-]+)", u.path)
                 if m and store.valid_id(m.group(1)) and (store.pdir(m.group(1)) / "meta.json").exists():
                     f = pdf.path(m.group(1)) if pdf.has_source(m.group(1)) else None
@@ -924,6 +1198,59 @@ def make_handler(jobs):
             except Exception as e:
                 self.json({"error": str(e)}, 500)
 
+        def chat_with_papers(self, size, origin):
+            if origin and urlparse(origin).netloc.lower() != self.headers.get("Host", "").lower():
+                return self.json({"error": "forbidden"}, 403)
+            if self.headers.get_content_type() != "application/json":
+                return self.json({"error": "需要 JSON 请求。"}, 415)
+            if not 0 < size <= 300_000:
+                return self.json({"error": "请求为空或过大。"}, 413)
+            try:
+                ids, question, history = paper_chat.validate(json.loads(self.rfile.read(size)))
+            except paper_chat.ChatError as error:
+                return self.json({"error": str(error)}, error.status)
+            except ValueError:
+                return self.json({"error": "请求格式无效。"}, 400)
+            settings = models.load_settings()
+            key = paper_chat.api_key(settings)
+            if not key:
+                return self.json({"error": "请在 TextFold 设置中添加官方 DeepSeek API，或设置 DEEPSEEK_API_KEY。"}, 503)
+            if not paper_chat.SLOTS.acquire(blocking=False):
+                return self.json({"error": "已有问答正在生成，请稍后重试。"}, 429)
+
+            def emit(event):
+                self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode())
+                self.wfile.flush()
+
+            try:
+                try:
+                    context, source_event = paper_chat.prepare(ids, question)
+                except paper_chat.ChatError as error:
+                    return self.json({"error": str(error)}, error.status)
+                self.close_connection = True
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                emit(source_event)
+                events = paper_chat.stream(key, context, question, history)
+                try:
+                    for event in events:
+                        emit(event)
+                except paper_chat.ChatError as error:
+                    emit({"type": "error", "error": str(error)})
+                except (TimeoutError, ValueError, OSError) as error:
+                    if isinstance(error, (BrokenPipeError, ConnectionResetError)):
+                        raise
+                    emit({"type": "error", "error": "DeepSeek 连接中断，可以重试。"})
+                finally:
+                    events.close()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                paper_chat.SLOTS.release()
+
         def do_POST(self):
             if not addressed_here(self.headers.get("Host")):
                 return self.json({"error": "misdirected"}, 421)
@@ -933,6 +1260,8 @@ def make_handler(jobs):
                 return self.json({"error": "forbidden"}, 403)  # another site may not drive this server
             try:
                 size = int(self.headers.get("Content-Length") or 0)
+                if u.path == "/api/paper-chat":
+                    return self.chat_with_papers(size, origin)
                 m = re.fullmatch(r"/api/pdf/([\w.-]+)", u.path)
                 if m:   # a paper's PDF, dropped on the reader's pane: the file's bytes, not JSON
                     if not (store.valid_id(m.group(1)) and (store.pdir(m.group(1)) / "meta.json").exists()):
@@ -944,9 +1273,38 @@ def make_handler(jobs):
                     if size > pdf.LIMIT:
                         return self.json({"error": "too-large"}, 413)
                     return self.json(*take_file(jobs, self.rfile.read(size), self.headers))
+                if u.path == "/api/share/import":
+                    if not 0 < size <= bundles.LIMIT:
+                        return self.json({"error": "分享包为空或太大。"}, 413)
+                    try:
+                        with tempfile.TemporaryFile() as upload:
+                            remaining = size
+                            while remaining:
+                                chunk = self.rfile.read(min(remaining, 256 * 1024))
+                                if not chunk:
+                                    raise ValueError("分享包上传不完整。")
+                                upload.write(chunk)
+                                remaining -= len(chunk)
+                            papers = bundles.read_pack(upload, self.headers.get("X-Folder"))
+                    except ValueError as e:
+                        return self.json({"error": str(e)}, 400)
+                    for pid in papers:
+                        invalidate_page(pid, None)
+                    return self.json({"papers": papers, **({"paper": papers[0]} if len(papers) == 1 else {})})
                 if size > 12_000_000:   # a Markdown file is far smaller; this is a request gone wrong
                     return self.json({"error": "too-large"}, 413)
                 body = json.loads(self.rfile.read(size) or b"{}")
+                if u.path in ("/api/share/export", "/api/share/prepare"):
+                    papers = body.get("papers") if isinstance(body, dict) else None
+                    try:
+                        if u.path == "/api/share/prepare":
+                            token = downloads.prepare(papers)
+                            return self.json({"download": "/api/share/download/" + token})
+                        with tempfile.TemporaryFile() as archive:
+                            bundles.write_pack(archive, papers)
+                            return self.send_zip(archive)
+                    except ValueError as e:
+                        return self.json({"error": str(e)}, 400)
                 s = models.load_settings()
                 if u.path == "/api/storage":
                     try:
@@ -954,12 +1312,24 @@ def make_handler(jobs):
                     except (OSError, ValueError) as error:   # (why, in the reader's language: its code)
                         return self.json({"error": str(error), "code": getattr(error, "code", "")}, 400)
 
+                if u.path == "/api/import-identifiers":
+                    try:
+                        text = body.get("text", "")
+                        lang = body.get("lang") or None
+                        if not isinstance(text, str) or (lang and lang not in langs.LANGS):
+                            raise ValueError("无效的编号列表或阅读语言。")
+                        job = jobs.batch_import(text, lang, body.get("folder"), body.get("name"))
+                        return self.json({"id": job["id"], "folder": job["folder"]}, 202)
+                    except ValueError as error:
+                        return self.json({"error": str(error)}, 400)
                 if u.path == "/api/generate":
                     lang = body.get("lang") or None   # (none: the language it is written in, its own levels)
                     if lang is not None and lang not in langs.LANGS:
                         return self.json({"error": f"unknown language {lang}"}, 400)
                     try:
-                        job = jobs.submit(body.get("paper", ""), lang, body.get("force"))
+                        ref = body.get("paper", "")
+                        options = {"folder": body["folder"]} if body.get("folder") else {}
+                        job = jobs.submit(ref, lang, body.get("force"), **options)
                     except ValueError as e:   # not a paper's reference, or (a DOI) none Europe PMC can read in full
                         return self.json({"error": str(e) if str(e) in ("no-fulltext", "no-article") else "bad-ref"}, 400)
                     return self.json(job)
@@ -982,7 +1352,7 @@ def make_handler(jobs):
                         return self.json({"error": str(e)}, 503)
                     except ValueError as e:   # no file and no paper online; not a library or item
                         return self.json({"error": str(e) if str(e) in ("no-file", "no-fulltext", "bad-library", "bad-item") else "bad-ref"}, 400)
-                    named = {"X-Name": quote(got["name"]), "X-Lang": lang or "", "X-Refs": quote(json.dumps(got["refs"]))}
+                    named = {"X-Name": quote(got["name"]), "X-Lang": lang or "", "X-Folder": body.get("folder"), "X-Refs": quote(json.dumps(got["refs"]))}
                     reply, code = take_file(jobs, got["data"], named)
                     pid = reply.get("paper") or reply.get("upload") or (reply.get("job") or {}).get("pid")
                     if code == 200 and pid:
@@ -1039,11 +1409,12 @@ def make_handler(jobs):
                             return self.json({"error": "no such document"}, 404)
                         except ValueError:
                             return self.json({"error": "not-markdown"}, 400)
-                        PAGES.pop(pid, None)
+                        invalidate_page(pid, None)
                         return self.json({"paper": pid, "title": title, "replaced": True,   # (its levels set aside: none yet)
                                           "pending": store.pending(pid, json.loads(store.read_text(store.pdir(pid) / "meta.json")), None)})
                     try:
                         pid = local.import_text(text, name)
+                        library.file_import(pid, body.get("folder"))
                     except ValueError:
                         return self.json({"error": "not-markdown"}, 400)
                     return self.json({"paper": pid, "title": json.loads(store.read_text(store.pdir(pid) / "meta.json"))["title"]})
@@ -1070,7 +1441,7 @@ def make_handler(jobs):
                         return self.json({"error": e.what, "line": e.line, "want": e.want, "got": e.got}, 400)
                     except ValueError as e:
                         return self.json({"error": str(e)}, 400)
-                    PAGES.pop(pid, None)
+                    invalidate_page(pid, None)
                     return self.json(got)
                 if u.path in ("/api/export", "/api/share"):   # the paper as one file: saved by the reader, or shared by a link
                     pid, lang = str(body.get("paper") or ""), str(body.get("lang") or "")
@@ -1107,13 +1478,13 @@ def make_handler(jobs):
                 if m and store.valid_id(m.group(1)) and (store.pdir(m.group(1)) / "meta.json").exists():
                     if body.get("back"):
                         pdffigs.back(m.group(1))
-                        PAGES.pop(m.group(1), None)
+                        invalidate_page(m.group(1), None)
                         return self.json({"cut": 0})
                     try:
                         n = pdffigs.from_pdf(m.group(1))
                     except LookupError:
                         return self.json({"error": "no-pdf"}, 502)
-                    PAGES.pop(m.group(1), None)
+                    invalidate_page(m.group(1), None)
                     return self.json({"cut": n})
                 m = re.fullmatch(r"/api/notes/([\w.-]+)", u.path)
                 if m and store.valid_id(m.group(1)) and (store.pdir(m.group(1)) / "meta.json").exists():
@@ -1143,7 +1514,7 @@ def make_handler(jobs):
                     deleted = [p for p in there if p not in live]
                     for pid in deleted:   # (its place in the library goes with it, for an Undo)
                         store.trash(pid, library.forget(pid))
-                        PAGES.pop(pid, None)
+                        invalidate_page(pid, None)
                     if not many:
                         return self.json(listed())
                     return self.json({"papers": listed(), "deleted": deleted, "busy": [p for p in there if p in live]})

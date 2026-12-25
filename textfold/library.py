@@ -195,6 +195,27 @@ def change(body):
         return {"folders": d["folders"], "of": d["of"]}
 
 
+def file_import(pid, folder):
+    """New imports inherit their destination. A duplicate keeps its existing collection."""
+    if not folder or not store.valid_id(pid):
+        return
+    with _lock:
+        d = load()
+        if pid not in d["of"] and any(f["id"] == folder for f in d["folders"]):
+            d["of"][pid] = folder
+            _save(d)
+
+
+def redirect_import(old, new):
+    """Carry an online reference's collection over to the local PDF that replaced it."""
+    with _lock:
+        d = load()
+        folder = d["of"].pop(old, None)
+        if folder:
+            d["of"].setdefault(new, folder)
+            _save(d)
+
+
 def name(pid, value):
     """What the reader calls a document in the library: a name ("" or None: its own title again). The names after it."""
     if not store.valid_id(pid):

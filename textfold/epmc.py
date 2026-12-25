@@ -41,7 +41,15 @@ def _get(url, timeout=60):
 
 def by_doi(doi):
     """The Europe PMC id of a DOI's open full text; ValueError("no-fulltext") when it has none."""
-    q = urllib.parse.urlencode({"query": f'DOI:"{doi}"', "format": "json", "resultType": "core", "pageSize": 5})
+    return _open_fulltext(f'DOI:"{doi}"')
+
+
+def by_pmid(pmid):
+    return _open_fulltext(f"EXT_ID:{pmid} AND SRC:MED")
+
+
+def _open_fulltext(query):
+    q = urllib.parse.urlencode({"query": query, "format": "json", "resultType": "core", "pageSize": 5})
     hits = json.loads(_get(f"{API}/search?{q}", 30))["resultList"]["result"]
     for r in hits:
         for fid in (r.get("fullTextIdList") or {}).get("fullTextId", []):

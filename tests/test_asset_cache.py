@@ -1,4 +1,5 @@
 """Shared assets can be reused between documents, but never under a stale content version."""
+import gzip
 import hashlib
 import http.client
 import re
@@ -50,9 +51,12 @@ class AssetCache(unittest.TestCase):
         self.httpd.server_close()
         self.thread.join(timeout=5)
 
-    def get(self, path, host="localhost"):
+    def get(self, path, host="localhost", encoding=None):
         c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port, timeout=10)
-        c.request("GET", path, headers={"Host": host})
+        headers = {"Host": host}
+        if encoding is not None:
+            headers["Accept-Encoding"] = encoding
+        c.request("GET", path, headers=headers)
         r = c.getresponse()
         out = r.status, dict(r.getheaders()), r.read()
         c.close()
@@ -71,6 +75,17 @@ class AssetCache(unittest.TestCase):
                 self.assertEqual(headers["Content-Type"], kind + "; charset=utf-8")
                 self.assertEqual(headers["Cache-Control"], "private, max-age=31536000, immutable")
 
+    def test_shared_script_negotiates_gzip_under_the_same_version(self):
+        url = self.url("reader.js")
+        _, identity, plain = self.get(url, encoding="gzip;q=0")
+        _, headers, compressed = self.get(url, encoding="br, gzip")
+        self.assertEqual(headers["Vary"], identity["Vary"])
+        self.assertEqual(headers["Vary"], "Accept-Encoding")
+        self.assertEqual(headers["Content-Encoding"], "gzip")
+        self.assertNotIn("Content-Encoding", identity)
+        self.assertEqual(gzip.decompress(compressed), plain)
+        self.assertLess(len(compressed), len(plain))
+
     def test_bare_incorrect_and_duplicate_versions_are_not_cached(self):
         valid = self.url("app.js")
         for url in ("/static/app.js", "/static/app.js?v=old", valid + "&v=old", "/static/app.js?v="):
@@ -80,10 +95,35 @@ class AssetCache(unittest.TestCase):
                 self.assertEqual(data, (build.WEB / "app.js").read_bytes())
                 self.assertEqual(headers["Cache-Control"], "no-store")
 
+    def test_reader_gzip_negotiation_and_reuse_after_memory_eviction(self):
+        url = f"/p/{self.pid}"
+        status, headers, compressed = self.get(url, encoding="br, gzip")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Encoding"], "gzip")
+        self.assertEqual(headers["Vary"], "Accept-Encoding")
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        server.PAGES.clear()
+        with mock.patch.object(build, "page", side_effect=AssertionError("reader should come from disk")):
+            status, headers, body = self.get(url, encoding="*;q=1, gzip;q=0")
+        self.assertEqual(status, 200)
+        self.assertNotIn("Content-Encoding", headers)
+        self.assertEqual(gzip.decompress(compressed), body)
+
+    def test_disk_reader_invalidates_on_rename(self):
+        url = f"/p/{self.pid}"
+        self.get(url)
+        server.PAGES.clear()
+        server.library.name(self.pid, "Renamed cache fixture")
+        status, _, body = self.get(url)
+        self.assertEqual(status, 200)
+        self.assertIn(b"<title>Renamed cache fixture</title>", body)
+
     def test_landing_and_reader_version_only_shared_assets(self):
-        page = set(server.STATIC) - {"notes.js", "notes.css"}   # (the notes page's own: /notes, below)
-        for path, expected in (("/", page - {"reader.js"}), (f"/p/{self.pid}", page),
-                               ("/notes", page - {"reader.js"} - {"webmcp.js"} | {"notes.js", "notes.css"})):
+        notes = {"notes.js", "notes.css"}
+        landing = {"library.js", "library.css", "paper-chat.js"}
+        reader = set(server.STATIC) - notes - landing
+        for path, expected in (("/", reader - {"reader.js"} | landing), (f"/p/{self.pid}", reader),
+                               ("/notes", reader - {"reader.js", "webmcp.js"} | notes)):
             with self.subTest(path=path):
                 status, headers, body = self.get(path)
                 self.assertEqual(status, 200)
@@ -117,6 +157,28 @@ class AssetCache(unittest.TestCase):
         status, headers, _ = self.get(self.url("app.js"), host="attacker.example")
         self.assertEqual(status, 421)
         self.assertEqual(headers["Cache-Control"], "no-store")
+
+    def test_reader_scripts_are_discovered_in_head_and_run_after_parsing(self):
+        _, _, html = self.get(f"/p/{self.pid}")
+        head, body = html.decode().split("</head>", 1)
+        scripts = re.findall(r'<script defer src="/static/([\w.-]+)\?v=', head)
+        self.assertEqual(scripts, ["i18n.js", "tutorial.js", "reader.js", "collection-index.js", "app.js", "webmcp.js"])
+        self.assertIn('id="paper-data"', body)
+        self.assertNotIn('/static/reader.js', body)
+
+    def test_app_reuses_cached_svg_file_and_static_export_embeds_it(self):
+        cache = store.pdir(self.pid) / "img"
+        cache.mkdir(exist_ok=True)
+        (cache / "figure.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+        def doc():
+            return {"meta": {"id": self.pid, "html_url": ""}, "images": ["figure.svg"],
+                    "blocks": [{"k":"fig", "html": '<img src="figure.svg">'}]}
+        with mock.patch.object(build, "fetch_images", return_value={"figure.svg": "img/figure.svg"}):
+            app, export = doc(), doc()
+            build.inline_images(app, app=True)
+            build.inline_images(export)
+        self.assertIn(f'src="/p/{self.pid}/img/figure.svg"', app["blocks"][0]["html"])
+        self.assertIn("data:image/svg+xml", export["blocks"][0]["html"])
 
     def test_vendor_policy_and_standalone_export_are_unchanged(self):
         folder = build.WEB / "vendor" / "fonts"

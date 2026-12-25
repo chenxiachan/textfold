@@ -58,9 +58,15 @@ class Doc:
         return h if self.seen[h] == 1 else f"{h}-{self.seen[h]}"
 
     def target(self, el, kind, tid):
-        for e in [el] + [d for d in el.find_all(id=True) if not d.find_parent("math") and d.name != "math"]:
-            if e.get("id"):
-                self.targets.setdefault(e["id"], {"k": kind, "id": tid})
+        # MathML's internal identifiers do not name reader destinations. Skip those
+        # subtrees instead of walking up the ancestors of each formula token.
+        pending = [el]
+        while pending:
+            node = pending.pop()
+            if node.get("id"):
+                self.targets.setdefault(node["id"], {"k": kind, "id": tid})
+            pending.extend(child for child in reversed(node.contents)
+                           if isinstance(child, Tag) and child.name != "math")
 
     def open_chunk(self, cid, num, title, html, level, app=False):
         self.chunk = self.last = {"id": cid, "num": num, "title": title, "html": html, "level": level, "app": app, "units": []}
@@ -80,7 +86,11 @@ class Doc:
 
     def add(self, block):
         uid = block.get("u") or block.get("cap")
-        block["chunk"] = (self.units[uid].get("chunk") if uid in self.units else None) or (self.chunk["id"] if self.chunk else None)
+        # An equation (or any block without a unit) read before its section was opened has no chunk of its own; give it
+        # the one home() names, as its paragraphs get: without that the reader files it under the document's front and
+        # the equation vanishes from the text it belongs to (a paper whose opening prose sits outside any section).
+        block["chunk"] = (self.units[uid].get("chunk") if uid in self.units else None) or \
+                         ((self.home() or {}).get("id"))
         self.blocks.append(block)
 
     def json(self):
@@ -469,6 +479,10 @@ def parse(html, meta, made=None):
     if str(meta.get("id", "")).startswith("md-") and not art.find(class_=["pf-tex", "pf-grid"]):
         upgrade(soup, art)
     make_safe(art)   # arXiv's page reaches the reader as it is, so what could run script is taken out here (latexml_safe.py)
+    # LaTeXML writes the target's title into every cross-reference (title="In <the paper's title> ‣ …"): the browser
+    # paints it as a tooltip box over the words, saying nothing the reader's own hover cards do not say better.
+    for a in art.find_all("a", title=True):
+        del a["title"]
     doc.images = sorted({
         img["src"] for img in art.find_all("img")
         if img.get("src") and not img["src"].startswith("data:")

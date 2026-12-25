@@ -18,7 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import local, markdown, store
+from . import local, markdown, semantic, store
 from .fetch import UA, urlread
 
 LIMIT = 8 * 2**20   # no article's page is larger
@@ -270,6 +270,29 @@ def _md_noted(md, notes):
 
 def _clean(md, title):
     md = re.sub(r"!\[[^\]]*\]\(\s*\)", "", md)                      # pictures without an address (a layout's spacers)
+    # Trafilatura can leave a numbered list marker on its own line, then indent
+    # Nature-style "(1)" prose so far that CommonMark turns it into code.
+    # Match the duplicated marker and a prose body, leaving fenced/code examples alone.
+    numbered_prose = re.compile(r"(?m)^(\s{0,3})(\d+)\.[ \t]*\n[ \t]{6,}\(\2\)[ \t]*\n[ \t]*\n[ \t]{6,}([^\n]+)")
+    chunks, plain, fence = [], [], None
+    def flush():
+        chunks.append(numbered_prose.sub(lambda m: f"{m.group(1)}{m.group(2)}. {m.group(3).strip()}"
+                                         if len(m.group(3).split()) >= 8 else m.group(0), "".join(plain)))
+        plain.clear()
+    for line in md.splitlines(keepends=True):
+        mark = markdown.FENCE.match(line)
+        if fence is None and mark:
+            flush()
+            fence = mark.group(1)
+            chunks.append(line)
+        elif fence is not None:
+            chunks.append(line)
+            if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence):
+                fence = None
+        else:
+            plain.append(line)
+    flush()
+    md = "".join(chunks)
     lines = [ln for ln in md.splitlines() if not re.fullmatch(r"\s*\|[\s|]*", ln)]   # a layout table's empty cells
     # the title again, as the article's first heading
     for i, ln in enumerate(lines):
@@ -306,6 +329,13 @@ def _tex(root):
     r"""Each display formula ($$...$$, \[...\]) in the page's text a placeholder, and each $...$ where the page's own
     settings make $ a formula's: their TeX, by placeholder ((display, TeX))."""
     found = []
+    for el in list(root.iter("d-math")):
+        source = el.text_content().strip()
+        if source:
+            display = "block" in el.attrib
+            marker = MATH if display else INLINE
+            _swap(el, marker.format(len(found)))
+            found.append((display, source))
     dollars = any(DOLLARS_SET.search(x.text or "") for x in root.iter("script"))
 
     def held(text):

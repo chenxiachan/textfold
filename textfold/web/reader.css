@@ -486,6 +486,22 @@ figure.fig[data-l="0"] .flabel { font-weight: 600; color: var(--muted); }
 .fbody .ltx_transformed_inner { transform: none !important; }
 
 .eq { overflow-x: auto; margin: 6px 0 16px; font-size: calc(17px * var(--fs)); }
+.eq-index-open { order: 2; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); padding: 6px 11px; font: 600 13px var(--sans); cursor: pointer; }
+.eq-index-open:hover { border-color: var(--accent); color: var(--accent); }
+.eq-index { position: fixed; z-index: 55; top: 64px; right: 12px; bottom: 16px; width: min(440px, calc(100vw - 24px)); display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--pop); color: var(--ink); }
+.eq-index-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 8px; }
+.eq-index-close { border: 0; background: transparent; color: var(--muted); font-size: 24px; cursor: pointer; }
+.eq-index-search { margin: 0 14px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 13px var(--sans); }
+.eq-index-status { padding: 8px 16px; color: var(--muted); font: 12px var(--sans); }
+.eq-index-list { overflow: auto; padding: 0 10px 12px; }
+.eq-index-list summary { cursor: pointer; padding: 10px 6px; font: 600 13px var(--sans); border-bottom: 1px solid var(--line-2); }
+.eq-index-item { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 10px; border: 0; border-bottom: 1px solid var(--line-2); background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.eq-index-item:hover, .eq-index-item:focus-visible { background: var(--accent-soft); outline: none; }
+.eq-index-label { font: 600 12px var(--sans); color: var(--accent); }
+.eq-index-preview { display: block; width: 100%; overflow-x: auto; font-size: 14px; }
+.eq-index-preview .ltx_eqn_eqno { display: none; }
+.eq-index-context, .eq-index-empty { color: var(--muted); font: 12px var(--sans); }
+@media print { .eq-index, .eq-index-open { display: none !important; } }
 .raw { max-width: 100%; overflow-x: auto; margin: 0 0 calc(14px * var(--fs)); font-family: var(--text); color: var(--ink-2); }
 /* A title-page picture may be outside a figure. It follows the column too; a table or formula kept as raw HTML
    keeps its own width and scrolls inside that block, including beside the PDF. */
